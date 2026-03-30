@@ -19,6 +19,29 @@ export default function RegisterItemPage() {
 
   const categories = ["지갑", "핸드폰", "가방", "귀중품", "기타"];
 
+  // 사용자 현재 위치 가져오기
+  useEffect(() => {
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          const userPosition = {
+            lat: position.coords.latitude,
+            lng: position.coords.longitude,
+          };
+          setMarkerPosition(userPosition);
+        },
+        (error) => {
+          console.log("위치 정보를 가져올 수 없습니다:", error.message);
+          // 위치 정보 실패 시 기본값(서울 시청) 사용
+        },
+        {
+          enableHighAccuracy: true,
+          timeout: 5000,
+          maximumAge: 0,
+        }
+      );
+    }
+  }, []);
   const handleInputChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>
   ) => {
