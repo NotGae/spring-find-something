@@ -19,6 +19,9 @@ export default defineConfig({
   },
   server: {
     port: 3000,
+    allowedHosts: [
+        'interlucent-overslow-zandra.ngrok-free.dev'
+    ],
     proxy: {
       '/api': {
         target: 'http://localhost:8080',

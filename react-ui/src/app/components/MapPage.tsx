@@ -1,8 +1,7 @@
 import { useState, useEffect } from "react";
-import { Map, MapMarker } from "react-kakao-maps-sdk";
+import { Map, MapMarker, useKakaoLoader } from "react-kakao-maps-sdk";
 import { AnimatePresence } from "motion/react";
 import MarkerPopup from "./MarkerPopup";
-import { loadKakaoMapScript } from "../utils/kakaoMapLoader";
 
 // 마커 타입 정의
 interface LostItem {
@@ -28,6 +27,11 @@ interface MarkerData {
 }
 
 export default function MapPage() {
+  // react-kakao-maps-sdk 내장 훅 사용
+  const [loading, error] = useKakaoLoader({
+    appkey: import.meta.env.VITE_KAKAO_DEFAULT_JS_KEY, // 발급받은 JS 키
+  });
+
   const [selectedMarker, setSelectedMarker] = useState<MarkerData | null>(null);
   const [markers, setMarkers] = useState<MarkerData[]>([]);
   const [selectedCategories, setSelectedCategories] = useState<string[]>([
@@ -38,28 +42,15 @@ export default function MapPage() {
     "기타",
   ]);
   const [mapCenter, setMapCenter] = useState({ lat: 37.5665, lng: 126.978 });
-  const [isMapLoaded, setIsMapLoaded] = useState(false);
 
   const categories = ["지갑", "핸드폰", "가방", "귀중품", "기타"];
 
-  // 카카오맵 스크립트 로드
+  // 카카오맵 스크립트 로드 완료 후 마커 데이터 가져오기
   useEffect(() => {
-    loadKakaoMapScript()
-      .then(() => {
-        setIsMapLoaded(true);
-      })
-      .catch((error) => {
-        console.error("카카오맵 로드 실패:", error);
-        alert("카카오맵을 불러오는데 실패했습니다. API 키를 확인해주세요.");
-      });
-  }, []);
-
-  // Mock 데이터 로드
-  useEffect(() => {
-    if (isMapLoaded) {
+    if (!loading && !error) {
       loadMarkers();
     }
-  }, [isMapLoaded]);
+  }, [loading, error]);
 
   const loadMarkers = async () => {
     // TODO: 실제 API 호출
@@ -158,7 +149,17 @@ export default function MapPage() {
     return marker.category && selectedCategories.includes(marker.category);
   });
 
-  if (!isMapLoaded) {
+  // 에러 발생 시 처리
+  if (error) {
+    return (
+      <div className="size-full flex items-center justify-center bg-gray-50">
+        <p className="text-red-600">지도를 불러오는데 실패했습니다. API 키나 도메인 설정을 확인해주세요.</p>
+      </div>
+    );
+  }
+
+  // 맵 로딩 중 처리
+  if (loading) {
     return (
       <div className="size-full flex items-center justify-center bg-gray-50">
         <div className="text-center">
