@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { useParams, useNavigate } from "react-router";
+import { useParams, useNavigate } from "react-router-dom";
 import { ArrowLeft, Send, Image as ImageIcon } from "lucide-react";
 
 interface Message {

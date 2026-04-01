@@ -36,6 +36,8 @@ public class AuthService {
         //    authenticate 메서드가 실행될 때 CustomUserDetailsService 에서 만든 loadUserByUsername 메서드가 실행됨
         Authentication authentication = authenticationManagerBuilder.getObject().authenticate(authenticationToken);
 
+        MemberDetails memberDetails = (MemberDetails) authentication.getPrincipal();
+
         // 3. 인증 정보를 기반으로 JWT 토큰 생성
         String accessToken = jwtProvider.createAccessToken(authentication);
         String refreshToken = jwtProvider.createRefreshToken(authentication);
@@ -51,9 +53,14 @@ public class AuthService {
         // 5. 토큰 DTO에 담아 반환
         return TokenResponse.builder()
                 .grantType("Bearer")
-                .accessToken(accessToken)
+                .token(accessToken) // accessToken -> token으로 변경
                 .refreshToken(refreshToken)
                 .accessTokenExpiresIn(jwtProvider.getAccessTokenValidityTime())
+                .user(TokenResponse.UserInfo.builder() // 유저 정보 세팅
+                        .id(memberDetails.getId())
+                        .name(memberDetails.getDisplayName())
+                        .email(memberDetails.getUsername()) // email을 username으로 사용했으므로
+                        .build())
                 .build();
     }
 
@@ -79,6 +86,9 @@ public class AuthService {
 
         // 5. 유저 정보 다시 불러오기 (권한 정보를 세팅하기 위해)
         UserDetails userDetails = customUserDetailsService.loadUserByUsername(username);
+
+        MemberDetails memberDetails = (MemberDetails) userDetails;
+
         UsernamePasswordAuthenticationToken authentication =
                 new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
 
@@ -97,9 +107,14 @@ public class AuthService {
         // 8. 새 토큰 반환
         return TokenResponse.builder()
                 .grantType("Bearer")
-                .accessToken(newAccessToken)
+                .token(newAccessToken) // accessToken -> token으로 변경
                 .refreshToken(newRefreshToken)
                 .accessTokenExpiresIn(jwtProvider.getAccessTokenValidityTime())
+                .user(TokenResponse.UserInfo.builder() // 유저 정보 세팅
+                        .id(memberDetails.getId())
+                        .name(memberDetails.getDisplayName())
+                        .email(memberDetails.getUsername())
+                        .build())
                 .build();
     }
 }

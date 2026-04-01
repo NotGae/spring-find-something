@@ -1,4 +1,4 @@
-import { Outlet, useNavigate, useLocation } from "react-router";
+import { Outlet, useNavigate, useLocation } from "react-router-dom";
 import { Map, Plus, MessageSquare, User, LogOut } from "lucide-react";
 import { useState, useEffect } from "react";
 
@@ -7,20 +7,16 @@ export default function RootLayout() {
   const location = useLocation();
   const [isLoggedIn, setIsLoggedIn] = useState(false);
 
-  // Mock: 실제로는 localStorage나 context에서 인증 상태 확인
   useEffect(() => {
-    // TODO: 실제 인증 확인
-    // const token = localStorage.getItem('token');
-    // setIsLoggedIn(!!token);
-    setIsLoggedIn(true); // Mock: 항상 로그인된 상태로 표시
-  }, []);
+    const token = localStorage.getItem('token');
+    setIsLoggedIn(!!token);
+  }, [location.pathname]);
 
   const handleLogout = () => {
-    // TODO: 실제 로그아웃 처리
-    // localStorage.removeItem('token');
-    // localStorage.removeItem('user');
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
     alert("로그아웃 되었습니다.");
-    navigate("/login");
+    window.location.href = '/login';
   };
 
   const navItems = [
@@ -68,7 +64,7 @@ export default function RootLayout() {
         {isLoggedIn ? (
           <div className="flex items-center gap-1 sm:gap-3">
             <button
-              onClick={() => navigate("/profile")}
+              onClick={() => navigate("/profile")} // TODO: /profile 경로 추가 필요
               className="flex items-center gap-2 px-2 sm:px-3 py-1.5 hover:bg-gray-100 rounded-lg transition-colors"
             >
               <User className="w-5 h-5" />

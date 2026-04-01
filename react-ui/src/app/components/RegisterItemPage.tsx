@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router";
+import { useNavigate } from "react-router-dom";
 import { Upload, X, MapPin } from "lucide-react";
 import { Map, MapMarker } from "react-kakao-maps-sdk";
 

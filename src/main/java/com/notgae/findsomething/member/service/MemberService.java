@@ -5,6 +5,7 @@ import com.notgae.findsomething.member.Member;
 import com.notgae.findsomething.member.MemberRepository;
 import com.notgae.findsomething.member.dtos.MemberDto;
 import com.notgae.findsomething.member.dtos.MemberUpdateDto;
+import com.notgae.findsomething.member.dtos.RegisterForm;
 import com.notgae.findsomething.member.exceptions.DuplicateMemberException;
 import com.notgae.findsomething.role.Role;
 import lombok.RequiredArgsConstructor;
@@ -21,18 +22,24 @@ public class MemberService {
     private final PasswordEncoder passwordEncoder;
 
     @Transactional
-    public void saveMember(String username, String password, String displayName) {
-        if(memberRepository.existsByUsername(username)) {
-            throw new DuplicateMemberException("아이디", username);
+    public void saveMember(RegisterForm form) {
+        String email = form.getEmail();
+        String name = form.getName();
+        String password = form.getPassword();
+
+        if(memberRepository.existsByEmail(email) || memberRepository.existsByUsername(email)) {
+            throw new DuplicateMemberException("이메일", email);
         }
-        if(memberRepository.existsByDisplayName(displayName)) {
-            throw new DuplicateMemberException("닉네임", displayName);
+        if(memberRepository.existsByDisplayName(name)) {
+            throw new DuplicateMemberException("이름", name);
         }
+
         String hashedPassword = passwordEncoder.encode(password);
 
         Member member = Member.builder()
-                .displayName(displayName)
-                .username(username)
+                .email(email)
+                .username(email)
+                .displayName(name)
                 .password(hashedPassword)
                 .role(Role.ROLE_USER)
                 .build();

@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { useNavigate } from "react-router";
-import { Mail, Lock, User, Github } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { Mail, Lock, User } from "lucide-react";
 
 export default function LoginPage() {
   const navigate = useNavigate();
@@ -24,48 +24,44 @@ export default function LoginPage() {
     setIsLoading(true);
 
     try {
-      if (isLogin) {
-        // TODO: 실제 로그인 API 호출
-        // const response = await fetch('/api/auth/login', {
-        //   method: 'POST',
-        //   headers: { 'Content-Type': 'application/json' },
-        //   body: JSON.stringify({
-        //     email: formData.email,
-        //     password: formData.password
-        //   })
-        // });
-        // const { token, user } = await response.json();
-        // localStorage.setItem('token', token);
-        // localStorage.setItem('user', JSON.stringify(user));
-      } else {
-        // TODO: 실제 회원가입 API 호출
-        // const response = await fetch('/api/auth/register', {
-        //   method: 'POST',
-        //   headers: { 'Content-Type': 'application/json' },
-        //   body: JSON.stringify(formData)
-        // });
-        // const { token, user } = await response.json();
-        // localStorage.setItem('token', token);
-        // localStorage.setItem('user', JSON.stringify(user));
+      const url = isLogin ? '/api/auth/login' : '/api/auth/register';
+      const body = isLogin
+        ? { email: formData.email, password: formData.password }
+        : formData;
+
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+
+      // ✅ [개선] 응답이 성공(2xx)이 아닐 경우, 백엔드 에러 메시지를 보여줌
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.message || '요청에 실패했습니다.');
       }
 
-      // Mock: 로그인/회원가입 완료 후 메인 페이지로 이동
-      setTimeout(() => {
-        alert(isLogin ? "로그인 되었습니다!" : "회원가입이 완료되었습니다!");
-        navigate("/");
-      }, 1000);
-    } catch (error) {
+      const { token, user } = await response.json();
+      localStorage.setItem('token', token);
+      localStorage.setItem('user', JSON.stringify(user));
+
+      alert(isLogin ? "로그인 되었습니다!" : "회원가입이 완료되었습니다!");
+      navigate("/");
+
+    } catch (error: any) {
       console.error("인증 실패:", error);
-      alert("인증에 실패했습니다. 다시 시도해주세요.");
+      // ✅ [개선] 백엔드에서 받은 에러 메시지를 사용자에게 표시
+      alert(error.message || "인증에 실패했습니다. 다시 시도해주세요.");
     } finally {
       setIsLoading(false);
     }
   };
 
+  // 👇 [수정] OAuth2 로그인 연동
   const handleOAuthLogin = (provider: string) => {
-    // TODO: OAuth2 로그인 처리
-    // window.location.href = `/api/auth/oauth/${provider}`;
-    alert(`${provider} 로그인 기능은 백엔드 연동 후 사용 가능합니다.`);
+    // 백엔드의 소셜 로그인 API 주소로 페이지를 이동시킵니다.
+    // alert를 제거하여 바로 이동하도록 합니다.
+    window.location.href = `http://localhost:8080/api/auth/oauth/${provider}`;
   };
 
   return (
@@ -114,26 +110,14 @@ export default function LoginPage() {
 
             <button
               type="button"
-              onClick={() => handleOAuthLogin("github")}
-              className="w-full flex items-center justify-center gap-3 px-4 py-3 bg-gray-900 text-white rounded-lg hover:bg-gray-800 transition-colors"
-            >
-              <Github className="w-5 h-5" />
-              <span>GitHub로 {isLogin ? "로그인" : "회원가입"}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleOAuthLogin("kakao")}
+              onClick={() => handleOAuthLogin("naver")}
               className="w-full flex items-center justify-center gap-3 px-4 py-3 rounded-lg hover:opacity-90 transition-opacity"
-              style={{ backgroundColor: "#FEE500", color: "#000000" }}
+              style={{ backgroundColor: "#03C75A", color: "#FFFFFF" }}
             >
-              <svg className="w-5 h-5" viewBox="0 0 24 24">
-                <path
-                  fill="currentColor"
-                  d="M12 3C6.5 3 2 6.6 2 11c0 2.8 1.9 5.3 4.7 6.7l-1.2 4.4c-.1.4.3.7.6.5l5.2-3.4c.2 0 .5 0 .7 0 5.5 0 10-3.6 10-8S17.5 3 12 3z"
-                />
+              <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M16.273 12.845L7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845z" />
               </svg>
-              <span>카카오로 {isLogin ? "로그인" : "회원가입"}</span>
+              <span>네이버로 {isLogin ? "로그인" : "회원가입"}</span>
             </button>
           </div>
 

@@ -1,6 +1,7 @@
 package com.notgae.findsomething.auth.security;
 
 import com.notgae.findsomething.auth.jwt.JwtProvider;
+import com.notgae.findsomething.member.dtos.MemberDetails; // 👈 추가
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -12,6 +13,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import java.io.IOException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.concurrent.TimeUnit;
 
 @Component
@@ -24,11 +27,11 @@ public class OAuth2LoginSuccessHandler extends SimpleUrlAuthenticationSuccessHan
     @Override
     public void onAuthenticationSuccess(HttpServletRequest request, HttpServletResponse response, Authentication authentication) throws IOException, ServletException {
 
-        // 1. 인증 정보(OAuth2 로그인 유저)를 바탕으로 JWT 토큰 생성
+        // 1. JWT 토큰 생성
         String accessToken = jwtProvider.createAccessToken(authentication);
         String refreshToken = jwtProvider.createRefreshToken(authentication);
 
-        // 2. Refresh Token을 Redis에 저장
+        // 2. Redis에 Refresh Token 저장
         redisTemplate.opsForValue().set(
                 "RT:" + authentication.getName(),
                 refreshToken,
@@ -36,14 +39,19 @@ public class OAuth2LoginSuccessHandler extends SimpleUrlAuthenticationSuccessHan
                 TimeUnit.MILLISECONDS
         );
 
-        // 3. 프론트엔드(React)의 특정 페이지로 토큰을 담아서 리다이렉트
-        // React 쪽에 라우팅이 설정되어 있어야 합니다. (예: /oauth-success)
+        // 3. 유저 정보 추출
+        MemberDetails memberDetails = (MemberDetails) authentication.getPrincipal();
+
+        // 4. 프론트엔드로 리다이렉트할 URL 조립 (프론트엔드 요구사항에 맞춰 파라미터명 변경 및 추가)
         String targetUrl = UriComponentsBuilder.fromUriString("http://localhost:3000/oauth-success")
-                .queryParam("accessToken", accessToken)
+                .queryParam("token", accessToken) // accessToken -> token으로 통일
                 .queryParam("refreshToken", refreshToken)
+                .queryParam("id", memberDetails.getId())
+                // 한글 닉네임이 깨지지 않도록 URL 인코딩
+                .queryParam("name", URLEncoder.encode(memberDetails.getDisplayName(), StandardCharsets.UTF_8))
+                .queryParam("email", memberDetails.getUsername())
                 .build().toUriString();
 
-        // 4. 프론트엔드로 리다이렉트
         getRedirectStrategy().sendRedirect(request, response, targetUrl);
     }
 }

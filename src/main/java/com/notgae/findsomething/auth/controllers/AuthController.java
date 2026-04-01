@@ -4,23 +4,45 @@ import com.notgae.findsomething.auth.dtos.LoginRequest;
 import com.notgae.findsomething.auth.dtos.TokenRefreshRequest;
 import com.notgae.findsomething.auth.dtos.TokenResponse;
 import com.notgae.findsomething.auth.services.AuthService;
+import com.notgae.findsomething.member.dtos.RegisterForm;
+import com.notgae.findsomething.member.service.MemberService;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
+
+import java.io.IOException;
 
 @RestController
-@RequestMapping("/auth")
+@RequestMapping("api/auth")
 @RequiredArgsConstructor
 public class AuthController {
 
     private final AuthService authService;
+    private final MemberService memberService;
 
     @PostMapping("/login")
     public ResponseEntity<TokenResponse> login(@RequestBody LoginRequest loginRequest) {
+
         return ResponseEntity.ok(authService.login(loginRequest));
+    }
+
+    @PostMapping("/register")
+    public ResponseEntity<TokenResponse> register(@RequestBody RegisterForm form) {
+        memberService.saveMember(form);
+
+        LoginRequest loginRequest = new LoginRequest();
+        loginRequest.setEmail(form.getEmail());
+        loginRequest.setPassword(form.getPassword());
+
+        TokenResponse tokenResponse = authService.login(loginRequest);
+
+        return ResponseEntity.ok(tokenResponse);
+    }
+
+    @GetMapping("/oauth/{provider}")
+    public void oauthLogin(@PathVariable String provider, HttpServletResponse response) throws IOException {
+        response.sendRedirect("/oauth2/authorization/" + provider);
     }
 
     @PostMapping("/refresh")

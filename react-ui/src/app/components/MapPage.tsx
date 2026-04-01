@@ -42,6 +42,7 @@ export default function MapPage() {
     "기타",
   ]);
   const [mapCenter, setMapCenter] = useState({ lat: 37.5665, lng: 126.978 });
+  const [isLoadingLocation, setIsLoadingLocation] = useState(true);
 
   const categories = ["지갑", "핸드폰", "가방", "귀중품", "기타"];
 
@@ -186,16 +187,18 @@ export default function MapPage() {
   }
 
   // 맵 로딩 중 처리
-  if (loading) {
-    return (
-      <div className="size-full flex items-center justify-center bg-gray-50">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
-          <p className="text-gray-600">지도를 불러오는 중...</p>
+  if (loading || isLoadingLocation) {
+      return (
+        <div className="size-full flex items-center justify-center bg-gray-50">
+          <div className="text-center">
+            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
+            <p className="text-gray-600">
+              {loading ? "지도를 불러오는 중..." : "현재 위치를 찾는 중..."}
+            </p>
+          </div>
         </div>
-      </div>
-    );
-  }
+      );
+    }
 
   return (
     <div className="size-full relative">

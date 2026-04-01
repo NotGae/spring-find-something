@@ -55,7 +55,7 @@ public class SecurityConfig {
                 // 4. 요청별 접근 권한 설정
                 .authorizeHttpRequests(auth -> auth
                         // "/auth/**", "/login/**" 등 인증이 필요 없는 API 경로는 모두 허용
-                        .requestMatchers("/auth/**", "/login/**", "/oauth2/**", "/").permitAll()
+                        .requestMatchers("/api/auth/**", "/login/**", "/oauth2/**", "/").permitAll()
                         // 그 외 모든 요청은 반드시 인증(로그인)을 거쳐야 함
                         .anyRequest().authenticated()
                 )
