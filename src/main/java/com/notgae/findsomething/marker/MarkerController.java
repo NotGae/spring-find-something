@@ -1,0 +1,59 @@
+package com.notgae.findsomething.marker;
+
+import com.notgae.findsomething.marker.dtos.LostItemRequestDto;
+import com.notgae.findsomething.marker.dtos.LostItemResponseDto;
+import com.notgae.findsomething.marker.dtos.MarkerResponse;
+import com.notgae.findsomething.marker.dtos.PoliceItemResponse;
+import com.notgae.findsomething.member.dtos.MemberDetails;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/markers")
+@RequiredArgsConstructor
+public class MarkerController {
+
+    private final MarkerService markerService;
+
+    // 1. 영역 내 마커 목록 조회 (지도 이동 시)
+    @GetMapping
+    public ResponseEntity<Map<String, List<MarkerResponse>>> getMarkers(
+            @RequestParam("swLat") double swLat,
+            @RequestParam("swLng") double swLng,
+            @RequestParam("neLat") double neLat,
+            @RequestParam("neLng") double neLng
+    ) {
+        List<MarkerResponse> markers = markerService.getMarkersWithinBounds(swLat, swLng, neLat, neLng);
+        // 프론트엔드 명세서 구조 { "markers": [...] } 에 맞게 Map으로 감싸서 리턴
+        return ResponseEntity.ok(Map.of("markers", markers));
+    }
+
+    // 2. 경찰서 보관 분실물 목록 조회 (경찰서 마커 클릭 시)
+    @GetMapping("/police/{markerId}/items")
+    public ResponseEntity<Map<String, List<PoliceItemResponse>>> getPoliceItems(
+            @PathVariable("markerId") Long markerId
+    ) {
+        List<PoliceItemResponse> items = markerService.getPoliceItems(markerId);
+        // 프론트엔드 명세서 구조 { "items": [...] } 에 맞게 리턴
+        return ResponseEntity.ok(Map.of("items", items));
+    }
+
+    @PostMapping("/register")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<LostItemResponseDto> registerLostItem(
+            @RequestBody LostItemRequestDto request,
+            @AuthenticationPrincipal MemberDetails auth) {
+
+        // 1. 서비스로 로직 위임 (유저 ID와 요청 데이터 전달)
+        LostItemResponseDto response = markerService.createLostItem(request, auth.getId());
+
+        // 2. 등록 완료된 데이터 반환
+        return ResponseEntity.ok(response);
+    }
+}

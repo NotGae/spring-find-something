@@ -1,9 +1,9 @@
 import { useState, useEffect } from "react";
-import { Map, MapMarker, useKakaoLoader } from "react-kakao-maps-sdk";
+import { Map, MapMarker, MarkerClusterer, useKakaoLoader } from "react-kakao-maps-sdk";
 import { AnimatePresence } from "motion/react";
 import MarkerPopup from "./MarkerPopup";
 
-// 마커 타입 정의
+// 마커 및 아이템 타입 정의
 interface LostItem {
   id: string;
   name: string;
@@ -22,31 +22,32 @@ interface MarkerData {
   name: string;
   type: "police" | "user";
   category?: string;
-  items?: LostItem[];
-  itemInfo?: LostItem;
+  items?: LostItem[];     // 경찰서 마커 클릭 시 채워질 리스트
+  itemInfo?: LostItem;    // 유저 마커의 단일 상세 정보
 }
 
 export default function MapPage() {
-  // react-kakao-maps-sdk 내장 훅 사용
   const [loading, error] = useKakaoLoader({
-    appkey: import.meta.env.VITE_KAKAO_DEFAULT_JS_KEY, // 발급받은 JS 키
+    appkey: import.meta.env.VITE_KAKAO_DEFAULT_JS_KEY,
+    // clusterer 라이브러리를 사용하기 위해 라이브러리 파라미터를 추가할 수도 있습니다.
+    // (react-kakao-maps-sdk 최신 버전에서는 자동으로 로드되기도 하지만, 혹시 클러스터가 안 뜬다면 libraries: ["clusterer"] 속성을 추가해주세요)
+    libraries: ["clusterer", "services"],
   });
 
   const [selectedMarker, setSelectedMarker] = useState<MarkerData | null>(null);
   const [markers, setMarkers] = useState<MarkerData[]>([]);
   const [selectedCategories, setSelectedCategories] = useState<string[]>([
-    "지갑",
-    "핸드폰",
-    "가방",
-    "귀중품",
-    "기타",
+    "지갑", "핸드폰", "가방", "귀중품", "기타",
   ]);
   const [mapCenter, setMapCenter] = useState({ lat: 37.5665, lng: 126.978 });
   const [isLoadingLocation, setIsLoadingLocation] = useState(true);
+  const [fetchingMarkerId, setFetchingMarkerId] = useState<string | null>(null);
+  // 카카오맵 인스턴스를 저장할 state
+  const [mapInstance, setMapInstance] = useState<kakao.maps.Map | null>(null);
 
   const categories = ["지갑", "핸드폰", "가방", "귀중품", "기타"];
 
-  // 사용자 위치 가져오기
+  // 1. 초기 사용자 위치 가져오기
   useEffect(() => {
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
@@ -59,111 +60,66 @@ export default function MapPage() {
         },
         (error) => {
           console.log("위치 정보를 가져올 수 없습니다:", error.message);
-          // 위치 정보 실패 시 기본값(서울 시청) 사용
           setIsLoadingLocation(false);
         },
-        {
-          enableHighAccuracy: true,
-          timeout: 5000,
-          maximumAge: 0,
-        }
+        { enableHighAccuracy: true, timeout: 5000, maximumAge: 0 }
       );
     } else {
-      console.log("브라우저가 Geolocation을 지원하지 않습니다.");
       setIsLoadingLocation(false);
     }
   }, []);
-  // 카카오맵 스크립트 로드 완료 후 마커 데이터 가져오기
-  useEffect(() => {
-    if (!loading && !error) {
-      loadMarkers();
+
+  // 2. 영역 내 마커 가져오기 (지도 이동 완료 시 호출)
+  const fetchMarkersInBounds = async (map: kakao.maps.Map) => {
+    const bounds = map.getBounds();
+    const sw = bounds.getSouthWest();
+    const ne = bounds.getNorthEast();
+
+    try {
+      const token = localStorage.getItem("token");
+      const query = `?swLat=${sw.getLat()}&swLng=${sw.getLng()}&neLat=${ne.getLat()}&neLng=${ne.getLng()}`;
+      const response = await fetch(`/api/markers${query}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const data = await response.json();
+      setMarkers(data.markers);
+    } catch (error) {
+      console.error("마커를 불러오는데 실패했습니다.", error);
     }
-  }, [loading, error]);
-
-  const loadMarkers = async () => {
-    // TODO: 실제 API 호출
-    // const response = await fetch('/api/markers');
-    // const data = await response.json();
-
-    // Mock 데이터
-    const mockMarkers: MarkerData[] = [
-      // 경찰서 마커
-      {
-        id: "police1",
-        position: { lat: 37.5665, lng: 126.978 },
-        name: "서울중부경찰서",
-        type: "police",
-        items: Array.from({ length: 50 }, (_, i) => ({
-          id: `police-item-${i}`,
-          name: `분실물 ${i + 1}`,
-          description: "경찰서에 접수된 분실물입니다.",
-          category: categories[i % categories.length],
-          images: [`https://picsum.photos/400/300?random=${i}`],
-          lostDate: "2026-03-20",
-          location: "서울중부경찰서",
-        })),
-      },
-      {
-        id: "police2",
-        position: { lat: 37.5800, lng: 126.990 },
-        name: "종로경찰서",
-        type: "police",
-        items: Array.from({ length: 30 }, (_, i) => ({
-          id: `police2-item-${i}`,
-          name: `분실물 ${i + 1}`,
-          description: "경찰서에 접수된 분실물입니다.",
-          category: categories[i % categories.length],
-          images: [`https://picsum.photos/400/300?random=${i + 100}`],
-          lostDate: "2026-03-21",
-          location: "종로경찰서",
-        })),
-      },
-      // 유저가 등록한 마커
-      {
-        id: "user1",
-        position: { lat: 37.5700, lng: 126.983 },
-        name: "분실 아이폰",
-        type: "user",
-        category: "핸드폰",
-        itemInfo: {
-          id: "user-item-1",
-          name: "아이폰 15 Pro",
-          description: "검은색 케이스를 씌운 아이폰 15 Pro를 잃어버렸습니다.",
-          category: "핸드폰",
-          images: [
-            "https://picsum.photos/400/300?random=201",
-            "https://picsum.photos/400/300?random=202",
-            "https://picsum.photos/400/300?random=203",
-          ],
-          lostDate: "2026-03-25",
-          location: "서울 중구 명동",
-          userId: "user123",
-          userName: "김철수",
-        },
-      },
-      {
-        id: "user2",
-        position: { lat: 37.5600, lng: 126.973 },
-        name: "분실 지갑",
-        type: "user",
-        category: "지갑",
-        itemInfo: {
-          id: "user-item-2",
-          name: "갈색 가죽 지갑",
-          description: "신분증과 카드가 들어있는 갈색 가죽 지갑입니다.",
-          category: "지갑",
-          images: ["https://picsum.photos/400/300?random=301"],
-          lostDate: "2026-03-26",
-          location: "서울 중구 을지로",
-          userId: "user456",
-          userName: "이영희",
-        },
-      },
-    ];
-
-    setMarkers(mockMarkers);
   };
 
+  // 3. 마커 클릭 핸들러 (경찰서인 경우 API 지연 호출)
+  const handleMarkerClick = async (marker: MarkerData) => {
+    // 🌟 핵심: 이미 데이터를 불러오는 중이라면 추가 클릭을 완벽히 무시합니다.
+    if (fetchingMarkerId) return;
+
+    if (marker.type === "police" && (!marker.items || marker.items.length === 0)) {
+      try {
+        setFetchingMarkerId(marker.id); // 🔒 로딩 락(Lock) 걸기
+
+        const token = localStorage.getItem("token");
+        const response = await fetch(`/api/markers/police/${marker.id}/items`, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+
+        if (!response.ok) throw new Error("API 요청에 실패했습니다.");
+
+        const data = await response.json();
+        setSelectedMarker({ ...marker, items: data.items });
+
+      } catch (error) {
+        console.error("경찰서 분실물 목록을 불러오지 못했습니다.", error);
+        alert("데이터를 불러오는데 실패했습니다. 잠시 후 다시 시도해주세요."); // 에러 UX 처리
+      } finally {
+        setFetchingMarkerId(null); // 🔓 로딩 완료 후 락(Lock) 풀기
+      }
+    } else {
+      // 경찰서가 아니거나 이미 데이터가 있으면 바로 팝업 열기
+      setSelectedMarker(marker);
+    }
+  };
+
+  // 카테고리 필터 토글
   const toggleCategory = (category: string) => {
     setSelectedCategories((prev) =>
       prev.includes(category)
@@ -172,12 +128,12 @@ export default function MapPage() {
     );
   };
 
+  // 필터링 로직
   const filteredMarkers = markers.filter((marker) => {
-    if (marker.type === "police") return true;
+    if (marker.type === "police") return true; // 경찰서는 항상 표시
     return marker.category && selectedCategories.includes(marker.category);
   });
 
-  // 에러 발생 시 처리
   if (error) {
     return (
       <div className="size-full flex items-center justify-center bg-gray-50">
@@ -186,70 +142,87 @@ export default function MapPage() {
     );
   }
 
-  // 맵 로딩 중 처리
   if (loading || isLoadingLocation) {
-      return (
-        <div className="size-full flex items-center justify-center bg-gray-50">
-          <div className="text-center">
-            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
-            <p className="text-gray-600">
-              {loading ? "지도를 불러오는 중..." : "현재 위치를 찾는 중..."}
-            </p>
-          </div>
-        </div>
-      );
-    }
-
-  return (
-    <div className="size-full relative">
-      {/* 카테고리 필터 */}
-      <div className="absolute top-4 left-4 z-10 bg-white rounded-lg shadow-lg p-3">
-        <div className="text-sm font-medium mb-2">카테고리 필터</div>
-        <div className="flex flex-col gap-2">
-          {categories.map((category) => (
-            <label key={category} className="flex items-center gap-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={selectedCategories.includes(category)}
-                onChange={() => toggleCategory(category)}
-                className="w-4 h-4"
-              />
-              <span className="text-sm">{category}</span>
-            </label>
-          ))}
+    return (
+      <div className="size-full flex items-center justify-center bg-gray-50">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
+          <p className="text-gray-600">
+            {loading ? "지도를 불러오는 중..." : "현재 위치를 찾는 중..."}
+          </p>
         </div>
       </div>
+    );
+  }
 
-      {/* 카카오맵 */}
-      <Map
-        center={mapCenter}
-        style={{ width: "100%", height: "100%" }}
-        level={5}
-      >
-        {filteredMarkers.map((marker) => (
-          <MapMarker
-            key={marker.id}
-            position={marker.position}
-            onClick={() => setSelectedMarker(marker)}
-            image={{
-              src: marker.type === "police"
-                ? "https://t1.daumcdn.net/localimg/localimages/07/mapapidoc/markerStar.png"
-                : "https://t1.daumcdn.net/localimg/localimages/07/mapapidoc/marker_red.png",
-              size: { width: 24, height: 35 },
-            }}
-          />
-        ))}
-      </Map>
+  return (
+      <div className="size-full relative">
+        {/* 카테고리 필터 UI */}
+        <div className="absolute top-4 left-4 z-10 bg-white rounded-lg shadow-lg p-3">
+          <div className="text-sm font-medium mb-2">카테고리 필터</div>
+          <div className="flex flex-col gap-2">
+            {categories.map((category) => (
+              <label key={category} className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={selectedCategories.includes(category)}
+                  onChange={() => toggleCategory(category)}
+                  className="w-4 h-4"
+                />
+                <span className="text-sm">{category}</span>
+              </label>
+            ))}
+          </div>
+        </div>
 
-      {/* 마커 클릭 시 팝업 */}
-      <AnimatePresence>
-        {selectedMarker && (
-          <MarkerPopup
-            marker={selectedMarker}
-            onClose={() => setSelectedMarker(null)}
-          />
+        {/* 카카오맵 렌더링 */}
+        <Map
+          center={mapCenter}
+          style={{ width: "100%", height: "100%" }}
+          level={5}
+          onCreate={setMapInstance}
+          onIdle={(map) => fetchMarkersInBounds(map)}
+        >
+          {/* 🌟 클러스터러 적용 부분 시작 🌟 */}
+          <MarkerClusterer
+            averageCenter={true} // 클러스터에 포함된 마커들의 평균 위치를 클러스터 마커 위치로 설정
+            minLevel={8} // 클러스터링을 적용할 최소 지도 레벨 (이 레벨보다 확대되면 낱개로 보임)
+            disableClickZoom={false} // 클러스터 마커를 클릭했을 때 지도가 확대되도록 설정
+          >
+            {/* 전체 markers 대신 카테고리가 적용된 filteredMarkers를 사용합니다 */}
+            {filteredMarkers.map((marker) => (
+              <MapMarker
+                key={marker.id}
+                position={marker.position} // MarkerData 인터페이스에 정의된 position 사용
+                image={{
+                  src: marker.type === 'police' ? '/images/police-star.png' : '/images/user-marker.png',
+                  size: { width: 32, height: 32 },
+                }}
+                onClick={() => handleMarkerClick(marker)}
+              />
+            ))}
+          </MarkerClusterer>
+        </Map>
+        {fetchingMarkerId && (
+          <div className="absolute inset-0 z-20 flex items-center justify-center bg-white/30 backdrop-blur-sm transition-all duration-300">
+            <div className="bg-white px-6 py-4 rounded-xl shadow-2xl flex items-center gap-4">
+              <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600"></div>
+              <span className="text-gray-800 font-medium tracking-tight">
+                경찰청 분실물 데이터를 불러오는 중입니다...
+              </span>
+            </div>
+          </div>
         )}
-      </AnimatePresence>
-    </div>
-  );
-}
+
+        {/* 마커 클릭 시 나타나는 팝업 (이 부분이 잘려있었습니다!) */}
+        <AnimatePresence>
+          {selectedMarker && (
+            <MarkerPopup
+              marker={selectedMarker}
+              onClose={() => setSelectedMarker(null)}
+            />
+          )}
+        </AnimatePresence>
+      </div>
+    );
+  }

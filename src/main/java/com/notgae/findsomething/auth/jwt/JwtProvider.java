@@ -11,6 +11,8 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.User;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
@@ -28,14 +30,17 @@ public class JwtProvider {
     private final long accessTokenValidityTime;
     @Getter
     private final long refreshTokenValidityTime;
+    private final UserDetailsService userDetailsService;
 
     public JwtProvider(@Value("${jwt.secret}") String secretKey,
                        @Value("${jwt.access-token-validity-in-milliseconds}") long accessTokenValidityTime,
-                       @Value("${jwt.refresh-token-validity-in-milliseconds}") long refreshTokenValidityTime) {
+                       @Value("${jwt.refresh-token-validity-in-milliseconds}") long refreshTokenValidityTime,
+                       UserDetailsService userDetailsService) {
         byte[] keyBytes = Decoders.BASE64.decode(secretKey);
         this.key = Keys.hmacShaKeyFor(keyBytes);
         this.accessTokenValidityTime = accessTokenValidityTime;
         this.refreshTokenValidityTime = refreshTokenValidityTime;
+        this.userDetailsService = userDetailsService;
     }
 
     public String createRefreshToken(Authentication authentication) {
@@ -78,16 +83,9 @@ public class JwtProvider {
             throw new RuntimeException("권한 정보가 없는 토큰입니다.");
         }
 
-        // 클레임에서 권한 정보 가져오기
-        Collection<? extends GrantedAuthority> authorities =
-                Arrays.stream(claims.get("auth").toString().split(","))
-                        .map(SimpleGrantedAuthority::new)
-                        .collect(Collectors.toList());
+        UserDetails principal = userDetailsService.loadUserByUsername(claims.getSubject());
 
-        // Spring Security의 User 객체 생성
-        User principal = new User(claims.getSubject(), "", authorities);
-
-        return new UsernamePasswordAuthenticationToken(principal, accessToken, authorities);
+        return new UsernamePasswordAuthenticationToken(principal, accessToken, principal.getAuthorities());
     }
 
     // 3. 토큰의 유효성 검증

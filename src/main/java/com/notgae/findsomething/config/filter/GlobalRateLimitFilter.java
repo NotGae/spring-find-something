@@ -73,16 +73,6 @@ public class GlobalRateLimitFilter extends OncePerRequestFilter {
             }
         }
 
-        // --- 3. 결제 승인 속도 제한 (PG사 API 보호) ---
-        boolean isPaymentConfirm = uri.equals("/confirm") && method.equalsIgnoreCase("POST");
-        if (isPaymentConfirm) {
-            Bucket bucket = paymentCache.computeIfAbsent(ip, k -> createPaymentBucket());
-            if (!bucket.tryConsume(1)) {
-                sendErrorResponse(response, "결제 처리 중입니다. 잠시만 기다려주세요.");
-                return;
-            }
-        }
-
         filterChain.doFilter(request, response);
     }
 
