@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { Map, MapMarker, MarkerClusterer, useKakaoLoader } from "react-kakao-maps-sdk";
 import { AnimatePresence } from "motion/react";
 import MarkerPopup from "./MarkerPopup";
+import api from "../utils/axiosInstance";
 
 // 마커 및 아이템 타입 정의
 interface LostItem {
@@ -76,13 +77,16 @@ export default function MapPage() {
     const ne = bounds.getNorthEast();
 
     try {
-      const token = localStorage.getItem("token");
-      const query = `?swLat=${sw.getLat()}&swLng=${sw.getLng()}&neLat=${ne.getLat()}&neLng=${ne.getLng()}`;
-      const response = await fetch(`/api/markers${query}`, {
-        headers: { Authorization: `Bearer ${token}` }
+      // 🌟 [수정] 토큰 직접 꺼낼 필요 없음. 쿼리 스트링도 params로 깔끔하게 처리
+      const response = await api.get(`/api/markers`, {
+        params: {
+          swLat: sw.getLat(),
+          swLng: sw.getLng(),
+          neLat: ne.getLat(),
+          neLng: ne.getLng()
+        }
       });
-      const data = await response.json();
-      setMarkers(data.markers);
+      setMarkers(response.data.markers);
     } catch (error) {
       console.error("마커를 불러오는데 실패했습니다.", error);
     }
@@ -97,16 +101,9 @@ export default function MapPage() {
       try {
         setFetchingMarkerId(marker.id); // 🔒 로딩 락(Lock) 걸기
 
-        const token = localStorage.getItem("token");
-        const response = await fetch(`/api/markers/police/${marker.id}/items`, {
-          headers: { Authorization: `Bearer ${token}` }
-        });
-
-        if (!response.ok) throw new Error("API 요청에 실패했습니다.");
-
-        const data = await response.json();
-        setSelectedMarker({ ...marker, items: data.items });
-
+//         const response = await api.get(`/api/markers/police/${marker.id}/items`);
+//         setSelectedMarker({ ...marker, items: response.data.items });
+        setSelectedMarker(marker);
       } catch (error) {
         console.error("경찰서 분실물 목록을 불러오지 못했습니다.", error);
         alert("데이터를 불러오는데 실패했습니다. 잠시 후 다시 시도해주세요."); // 에러 UX 처리

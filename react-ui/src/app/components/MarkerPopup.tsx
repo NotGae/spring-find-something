@@ -1,7 +1,8 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import { motion } from "motion/react";
-import { X, ChevronLeft, ChevronRight, MessageSquare } from "lucide-react";
+import { X, ChevronLeft, ChevronRight, MessageSquare, ImageOff } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import api from "../utils/axiosInstance";
 
 interface LostItem {
   id: string;
@@ -21,7 +22,7 @@ interface MarkerData {
   name: string;
   type: "police" | "user";
   category?: string;
-  items?: LostItem[];
+  items?: LostItem[]; // 이제 프론트에서 들고 있지 않아도 무방합니다
   itemInfo?: LostItem;
 }
 
@@ -33,33 +34,89 @@ interface MarkerPopupProps {
 export default function MarkerPopup({ marker, onClose }: MarkerPopupProps) {
   const navigate = useNavigate();
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
+
+  // 🌟 실제 서버 연동 무한 스크롤을 위한 상태들
   const [displayedItems, setDisplayedItems] = useState<LostItem[]>([]);
   const [page, setPage] = useState(1);
+  const [isLoading, setIsLoading] = useState(false);
   const [hasMore, setHasMore] = useState(true);
   const loaderRef = useRef<HTMLDivElement>(null);
 
-  const ITEMS_PER_PAGE = 10;
+  // 🌟 핵심 1: 찰나의 틈도 허용하지 않는 동기적 잠금장치 (Strict Mode 방어)
+  const isFetchingRef = useRef(false);
 
-  // 경찰서 마커인 경우 무한 스크롤 초기화
-  useEffect(() => {
-    if (marker.type === "police" && marker.items) {
-      setDisplayedItems(marker.items.slice(0, ITEMS_PER_PAGE));
-      setPage(1);
-      setHasMore(marker.items.length > ITEMS_PER_PAGE);
+  const ITEMS_PER_PAGE = 30;
+
+  // 🌟 백엔드에서 페이징된 데이터를 가져오는 함수
+  const fetchPoliceItems = useCallback(async (pageNumber: number) => {
+    // 문이 잠겨있으면 즉시 돌아감
+    if (isFetchingRef.current) return;
+
+    isFetchingRef.current = true; // 즉시 문 잠금
+    setIsLoading(true);
+
+    try {
+      // 백엔드 페이징 API 호출
+      const response = await api.get(`/api/markers/police/${marker.id}/items`, {
+        params: {
+          page: pageNumber,
+          size: ITEMS_PER_PAGE
+        },
+        // 경찰서 데이터 조회는 오래 걸릴 수 있으므로 15초 넉넉하게 대기
+        timeout: 15000
+      });
+
+      // Spring Data JPA의 Page 객체 형태({ content: [...], last: boolean }) 또는 일반 리스트 형태 대응
+      const newItems = response.data.items || response.data.content || response.data || [];
+      const isLastPage = response.data.last ?? (newItems.length < ITEMS_PER_PAGE);
+
+      setDisplayedItems((prev) => {
+        if (pageNumber === 1) return newItems;
+
+        // 🌟 핵심 2: 백엔드에서 중복 데이터가 오더라도 무시하는 2중 방어막
+        const prevIds = new Set(prev.map((item) => item.id));
+        const uniqueNewItems = newItems.filter((item: LostItem) => !prevIds.has(item.id));
+
+        return [...prev, ...uniqueNewItems];
+      });
+
+      setPage(pageNumber);
+      setHasMore(!isLastPage); // 마지막 페이지가 아니면 더 불러올 수 있음
+
+    } catch (error) {
+      console.error("경찰서 분실물 데이터를 불러오는데 실패했습니다.", error);
+      if (pageNumber === 1) setDisplayedItems([]);
+      setHasMore(false);
+    } finally {
+      // 모든 작업이 끝나면 문 잠금 해제
+      isFetchingRef.current = false;
+      setIsLoading(false);
     }
-  }, [marker]);
+  }, [marker.id]); // 의존성 배열에서 isLoading 제거
 
-  // 무한 스크롤 Observer
+  // 🌟 경찰서 마커 클릭 시(혹은 마커가 변경될 때) 초기화 및 첫 페이지 호출
   useEffect(() => {
-    if (marker.type !== "police" || !marker.items) return;
+    if (marker.type === "police") {
+      setDisplayedItems([]);
+      setPage(1);
+      setHasMore(true);
+      fetchPoliceItems(1);
+    }
+  }, [marker.id, fetchPoliceItems]); // marker.id가 바뀔 때만 실행되도록 분리
+
+  // 🌟 무한 스크롤 Observer
+  useEffect(() => {
+    // 🌟 핵심 3: displayedItems.length === 0 일 때는 옵저버 작동 차단!
+    if (marker.type !== "police" || isLoading || !hasMore || displayedItems.length === 0) return;
 
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries[0].isIntersecting && hasMore) {
-          loadMoreItems();
+        // 로더(바닥)가 화면에 보이면 다음 페이지 호출
+        if (entries[0].isIntersecting) {
+          fetchPoliceItems(page + 1);
         }
       },
-      { threshold: 1.0 }
+      { threshold: 0.5 }
     );
 
     if (loaderRef.current) {
@@ -67,35 +124,17 @@ export default function MarkerPopup({ marker, onClose }: MarkerPopupProps) {
     }
 
     return () => observer.disconnect();
-  }, [hasMore, page, marker]);
-
-  const loadMoreItems = () => {
-    if (!marker.items) return;
-
-    const nextPage = page + 1;
-    const startIndex = page * ITEMS_PER_PAGE;
-    const endIndex = startIndex + ITEMS_PER_PAGE;
-    const newItems = marker.items.slice(startIndex, endIndex);
-
-    if (newItems.length > 0) {
-      setDisplayedItems((prev) => [...prev, ...newItems]);
-      setPage(nextPage);
-      setHasMore(endIndex < marker.items.length);
-    } else {
-      setHasMore(false);
-    }
-  };
+  }, [hasMore, page, isLoading, marker.type, fetchPoliceItems, displayedItems.length]);
 
   const handleChatClick = (item: LostItem) => {
     // TODO: 실제 백엔드 API 호출하여 채팅방 생성
-    // const response = await fetch('/api/chats', {
-    //   method: 'POST',
-    //   body: JSON.stringify({ itemId: item.id, userId: item.userId })
-    // });
-
-    // Mock: 채팅방 ID 생성
-    const chatId = `chat-${item.id}`;
-    navigate(`/chats/${chatId}`);
+    // try {
+    //   const response = await api.post('/api/chats', {itemId: item.id, userId: item.userId});
+    //   const chatId = response.data.chatId; // 실제 응답에 맞게 수정
+    //   navigate(`/chats/${chatId}`);
+    // } catch (error) {
+    //   console.error("채팅방을 생성하지 못했습니다.", error);
+    // }
   };
 
   const nextImage = () => {
@@ -120,11 +159,11 @@ export default function MarkerPopup({ marker, onClose }: MarkerPopupProps) {
         initial={{ scale: 0.9, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         exit={{ scale: 0.9, opacity: 0 }}
-        className="bg-white rounded-lg shadow-xl max-w-2xl w-full max-h-[80vh] overflow-hidden"
+        className="bg-white rounded-lg shadow-xl max-w-2xl w-full max-h-[80vh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         {/* 헤더 */}
-        <div className="flex items-center justify-between p-4 border-b">
+        <div className="flex items-center justify-between p-4 border-b shrink-0">
           <h2 className="text-lg font-bold">{marker.name}</h2>
           <button
             onClick={onClose}
@@ -134,22 +173,28 @@ export default function MarkerPopup({ marker, onClose }: MarkerPopupProps) {
           </button>
         </div>
 
-        {/* 콘텐츠 */}
-        <div className="overflow-y-auto max-h-[calc(80vh-80px)]">
+        {/* 콘텐츠 영역 */}
+        <div className="overflow-y-auto flex-1">
           {marker.type === "police" ? (
-            // 경찰서 마커 - 분실물 목록 (무한 스크롤)
+            // 경찰서 마커 - 분실물 목록 (서버 연동형 무한 스크롤)
             <div className="p-4">
               <div className="grid gap-3">
-                {displayedItems.map((item) => (
+                {displayedItems.map((item, index) => (
                   <div
-                    key={item.id}
+                    key={`${item.id}-${index}`} // 🌟 중복 데이터가 와도 터지지 않도록 index 조합 방어
                     className="flex gap-3 p-3 border rounded-lg hover:bg-gray-50 transition-colors"
                   >
-                    <img
-                      src={item.images[0]}
-                      alt={item.name}
-                      className="w-20 h-20 object-cover rounded"
-                    />
+                    {item.images && item.images.length > 0 ? (
+                      <img
+                        src={item.images[0]}
+                        alt={item.name}
+                        className="w-20 h-20 object-cover rounded shrink-0"
+                      />
+                    ) : (
+                      <div className="w-20 h-20 bg-gray-100 border border-gray-200 rounded flex items-center justify-center shrink-0">
+                        <ImageOff className="w-8 h-8 text-gray-400" />
+                      </div>
+                    )}
                     <div className="flex-1">
                       <div className="font-medium">{item.name}</div>
                       <div className="text-sm text-gray-600 line-clamp-2">
@@ -166,18 +211,18 @@ export default function MarkerPopup({ marker, onClose }: MarkerPopupProps) {
                 ))}
               </div>
 
-              {/* 무한 스크롤 로더 */}
-              {hasMore && (
-                <div ref={loaderRef} className="flex justify-center py-4">
+              {/* 무한 스크롤 로더 (화면에 보이면 fetch 로직 실행됨) */}
+              <div ref={loaderRef} className="flex justify-center py-6">
+                {isLoading && (
                   <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
-                </div>
-              )}
-
-              {!hasMore && displayedItems.length > 0 && (
-                <div className="text-center py-4 text-sm text-gray-500">
-                  모든 항목을 불러왔습니다
-                </div>
-              )}
+                )}
+                {!hasMore && displayedItems.length > 0 && (
+                  <div className="text-sm text-gray-500">모든 항목을 불러왔습니다</div>
+                )}
+                {!hasMore && displayedItems.length === 0 && (
+                  <div className="text-sm text-gray-500">보관 중인 분실물이 없습니다.</div>
+                )}
+              </div>
             </div>
           ) : (
             // 유저 마커 - 상세 정보

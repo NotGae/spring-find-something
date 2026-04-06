@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { ArrowLeft, Send, Image as ImageIcon } from "lucide-react";
+import api from "../utils/axiosInstance"; // 🌟 백엔드 API 요청용
+import axios from "axios"; // 🌟 S3 직접 업로드용 (토큰 포함 방지)
 
 interface Message {
   id: string;
@@ -49,10 +51,14 @@ export default function ChatPage() {
 
   const loadChatData = async () => {
     // TODO: 실제 백엔드 API 호출
-    // const response = await fetch(`/api/chats/${chatId}`, {
-    //   headers: { 'Authorization': `Bearer ${token}` }
-    // });
-    // const data = await response.json();
+    // try {
+    //   const response = await api.get(`/api/chats/${chatId}`);
+    //   setChatInfo(response.data.chatInfo);
+    //   setMessages(response.data.messages);
+    //   setIsLoading(false);
+    // } catch (error) {
+    //   console.error("채팅 내역을 불러오지 못했습니다.", error);
+    // }
 
     // Mock 데이터
     setTimeout(() => {
@@ -141,14 +147,13 @@ export default function ChatPage() {
     };
 
     // TODO: 실제 백엔드 API 호출
-    // await fetch(`/api/chats/${chatId}/messages`, {
-    //   method: 'POST',
-    //   headers: {
-    //     'Content-Type': 'application/json',
-    //     'Authorization': `Bearer ${token}`
-    //   },
-    //   body: JSON.stringify({ content: newMessage })
-    // });
+    // try {
+    //   await api.post(`/api/chats/${chatId}/messages`, { content: newMessage });
+    // } catch (error) {
+    //   console.error("메시지 전송 실패", error);
+    //   alert("메시지를 전송하지 못했습니다.");
+    //   return; // 실패 시 로컬 상태 업데이트 방지
+    // }
 
     setMessages((prev) => [...prev, message]);
     setNewMessage("");
@@ -159,13 +164,39 @@ export default function ChatPage() {
     if (!file) return;
 
     // TODO: 실제 이미지 업로드
-    // const formData = new FormData();
-    // formData.append('image', file);
-    // const response = await fetch('/api/upload', {
-    //   method: 'POST',
-    //   body: formData
-    // });
-    // const { imageUrl } = await response.json();
+    // 🌟 S3 연동 이미지 업로드 로직 (Axios + Presigned URL 방식)
+    // try {
+    //   // 1. S3 Presigned URL 요청 (단일 파일)
+    //   // imageType은 백엔드의 S3 관련 Enum 설정에 맞게 변경하세요 (예: "CHAT_IMAGE")
+    //   const presignedResponse = await api.post('/api/presigned-url', {
+    //     filename: file.name,
+    //     imageType: "CHAT_IMAGE"
+    //   });
+    //
+    //   // S3Controller의 /api/presigned-url은 문자열(String)로 URL을 반환합니다.
+    //   const presignedUrl = presignedResponse.data;
+    //
+    //   // 2. S3에 이미지 파일 직접 업로드 (기본 axios 사용)
+    //   await axios.put(presignedUrl, file, {
+    //     headers: {
+    //       "Content-Type": file.type, // 파일의 실제 MIME 타입 지정
+    //     },
+    //   });
+    //
+    //   // 3. 업로드 완료된 S3 이미지의 순수 URL 추출 (? 이후의 서명 파라미터 제거)
+    //   const finalImageUrl = presignedUrl.split("?")[0];
+    //
+    //   // 4. 메시지 전송 API 호출 (이미지 URL 포함)
+    //   // await api.post(`/api/chats/${chatId}/messages`, {
+    //   //   content: "",
+    //   //   imageUrl: finalImageUrl
+    //   // });
+    //
+    // } catch (error) {
+    //   console.error("이미지 업로드 실패:", error);
+    //   alert("이미지 업로드에 실패했습니다.");
+    //   return; // 🌟 실패 시 아래 Mock 로직이 실행되지 않도록 방어
+    // }
 
     // Mock: 미리보기 URL 생성
     const reader = new FileReader();

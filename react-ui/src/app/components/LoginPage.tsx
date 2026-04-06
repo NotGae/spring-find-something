@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Mail, Lock, User } from "lucide-react";
+import api from "../utils/axiosInstance";
 
 export default function LoginPage() {
   const navigate = useNavigate();
@@ -29,19 +30,9 @@ export default function LoginPage() {
         ? { email: formData.email, password: formData.password }
         : formData;
 
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body)
-      });
+      const response = await api.post(url, body);
 
-      // ✅ [개선] 응답이 성공(2xx)이 아닐 경우, 백엔드 에러 메시지를 보여줌
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || '요청에 실패했습니다.');
-      }
-
-      const { token, user } = await response.json();
+      const { token, user } = response.json();
       localStorage.setItem('token', token);
       localStorage.setItem('user', JSON.stringify(user));
 
@@ -51,7 +42,8 @@ export default function LoginPage() {
     } catch (error: any) {
       console.error("인증 실패:", error);
       // ✅ [개선] 백엔드에서 받은 에러 메시지를 사용자에게 표시
-      alert(error.message || "인증에 실패했습니다. 다시 시도해주세요.");
+      const errorMessage = error.response?.data?.message || "인증에 실패했습니다. 다시 시도해주세요.";
+      alert(errorMessage);
     } finally {
       setIsLoading(false);
     }

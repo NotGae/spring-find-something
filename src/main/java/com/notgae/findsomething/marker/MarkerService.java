@@ -53,7 +53,7 @@ public class MarkerService {
                 .collect(Collectors.toList());
     }
 
-    public List<PoliceItemResponse> getPoliceItems(Long markerId) {
+    public List<PoliceItemResponse> getPoliceItems(Long markerId, int page, int size) {
 
         // 1. markerId가 DB에 존재하는 경찰서 마커인지 확인 (경찰서 고유 ID 확보)
         BaseMapEntity entity = markerRepository.findById(markerId)
@@ -65,7 +65,7 @@ public class MarkerService {
 
         // 2. external 패키지의 서비스를 호출하여 경찰청 데이터(PoliceItemDto)를 가져옴
         // (참고: PoliceStationController에 있던 page, size 파라미터를 하드코딩하거나 추가로 받을 수 있습니다)
-        List<PoliceItemDto> externalItems = policeStationQueryService.getPoliceStationItems(policeStation.getId(), 1, 30);
+        List<PoliceItemDto> externalItems = policeStationQueryService.getPoliceStationItems(policeStation.getId(), page, size);
 
         // 3. 내부용 DTO(PoliceItemDto)를 프론트엔드 응답용 DTO(PoliceItemResponse)로 맵핑
         return externalItems.stream()

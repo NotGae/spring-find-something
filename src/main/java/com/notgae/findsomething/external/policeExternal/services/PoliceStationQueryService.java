@@ -62,7 +62,7 @@ public class PoliceStationQueryService {
         // --- 순차적 재시도(Fallback) 로직 시작 ---
         String address = station.getSigungu() + " " + station.getEupmyeondong();
 
-        List<PoliceItemDto> result = policeApiClient.fetchItemsByAddress(address, 1, 30);
+        List<PoliceItemDto> result = policeApiClient.fetchItemsByAddress(address, page, size);
 
         return result;
     }

@@ -2,6 +2,8 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { Upload, X, MapPin } from "lucide-react";
 import { Map, MapMarker, useKakaoLoader } from "react-kakao-maps-sdk";
+import api from "../utils/axiosInstance"; // 🌟 백엔드 요청용
+import axios from "axios"; // 🌟 S3 업로드용 (토큰 안 보냄)
 
 export default function RegisterItemPage() {
 
@@ -116,17 +118,9 @@ export default function RegisterItemPage() {
       }));
 
       // 1. S3 Presigned URL 요청
-      const presignedResponse = await fetch("/api/presigned-url/multiple", {
-          method: 'POST',
-          headers: {
-              'Content-Type': 'application/json',
-              'Authorization': `Bearer ${token}`
-          },
-          body: JSON.stringify({ files: filesPayload }),
+      const presignedResponse = await api.post("/api/presigned-url/multiple", {
+        files: filesPayload
       });
-      if (!presignedResponse.ok) {
-        throw new Error("업로드 URL 발급에 실패했습니다.");
-      }
       const presignedData: { filename: string; url: string }[] = await presignedResponse.json();
       const uploadedImageUrls: string[] = [];
 
@@ -135,40 +129,32 @@ export default function RegisterItemPage() {
         const presignedItem = presignedData.find((item) => item.filename === file.name);
         if (!presignedItem) throw new Error(`Pre-signed URL을 찾을 수 없습니다: ${file.name}`);
 
-        const s3Response = await fetch(presignedItem.url, {
-          method: "PUT",
-          body: file,
+        await axios.put(presignedItem.url, file, {
+          headers: {
+            "Content-Type": file.type, // 파일의 실제 MIME 타입 지정
+          },
         });
 
-        if (!s3Response.ok) throw new Error(`S3 업로드 실패: ${file.name}`);
         return presignedItem.url.split("?")[0];
       });
 
       const finalImageUrls = await Promise.all(uploadPromises);
       uploadedImageUrls.push(...finalImageUrls);
 
-      // 3. 분실물 등록
-      const response = await fetch('/api/markers/register', { // (혹은 아까 협의한 /api/lost-items)
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          ...formData,
-          images: uploadedImageUrls,
-          latitude: markerPosition.lat,
-          longitude: markerPosition.lng
-        })
+      // 3. 분실물 등록 '/api/markers/register'
+      await api.post('/api/markers/register', {
+        ...formData,
+        images: uploadedImageUrls,
+        latitude: markerPosition.lat,
+        longitude: markerPosition.lng
       });
-
-      if (!response.ok) throw new Error("등록 API 호출 실패");
 
       alert("분실물이 등록되었습니다!");
       navigate("/");
     } catch (error: any) {
       console.error("등록 실패:", error);
-      alert(error.message || "등록에 실패했습니다. 다시 시도해주세요.");
+            const errorMessage = error.response?.data?.message || error.message || "등록에 실패했습니다. 다시 시도해주세요.";
+      alert(errorMessage);
     } finally {
       setIsSubmitting(false);
     }

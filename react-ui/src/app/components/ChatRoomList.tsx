@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { MessageSquare, Search } from "lucide-react";
+import api from "../utils/axiosInstance"; // 🌟 백엔드 API 요청용
 
 interface ChatRoom {
   id: string;
@@ -24,10 +25,13 @@ export default function ChatRoomList() {
 
   const loadChatRooms = async () => {
     // TODO: 실제 백엔드 API 호출
-    // const response = await fetch('/api/chats', {
-    //   headers: { 'Authorization': `Bearer ${token}` }
-    // });
-    // const data = await response.json();
+    // try {
+    //   const response = await api.get('/api/chats');
+    //   setChatRooms(response.data.chatRooms); // 백엔드 응답 형태에 맞게 수정 필요
+    //   setIsLoading(false);
+    // } catch (error) {
+    //   console.error("채팅방 목록을 불러오지 못했습니다.", error);
+    // }
 
     // Mock 데이터
     setTimeout(() => {
