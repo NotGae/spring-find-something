@@ -13,8 +13,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.List;
 
-import static org.mockito.ArgumentMatchers.anyDouble;
-import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -67,7 +66,7 @@ class MarkerControllerTest {
                 .location("서울중부경찰서")
                 .build();
 
-        when(markerService.getPoliceItems(anyLong())).thenReturn(List.of(mockItem));
+        when(markerService.getPoliceItems(anyLong(), anyInt(), anyInt())).thenReturn(List.of(mockItem));
 
         // when & then
         mockMvc.perform(get("/api/markers/police/{markerId}/items", 2L)

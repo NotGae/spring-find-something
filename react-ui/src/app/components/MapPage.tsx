@@ -14,7 +14,7 @@ interface LostItem {
   lostDate: string;
   location: string;
   userId?: string;
-  userName?: string;
+  displayName?: string;
 }
 
 interface MarkerData {

@@ -25,10 +25,11 @@
 - 1:1 실시간 채팅
 - 텍스트 및 이미지 메시지 전송
 
-### 5. 사용자 인증
+### 5. 사용자 인증 및 프로필
 - 이메일/비밀번호 로그인
 - OAuth2 지원 (Google, GitHub, Kakao)
 - 회원가입
+- 내 정보 수정, 나의 분실물 관리, 비밀번호 변경 및 회원 탈퇴
 
 ## 카카오맵 API 설정
 
@@ -47,7 +48,7 @@ const KAKAO_MAP_API_KEY = 'YOUR_KAKAO_MAP_API_KEY'; // 여기에 발급받은 �
 ### 인증 API
 
 #### 로그인
-\`\`\`
+\`\`\`http
 POST /api/auth/login
 Content-Type: application/json
 
@@ -68,7 +69,7 @@ Response:
 \`\`\`
 
 #### 회원가입
-\`\`\`
+\`\`\`http
 POST /api/auth/register
 Content-Type: application/json
 
@@ -86,13 +87,123 @@ Response:
 \`\`\`
 
 #### OAuth2 로그인
-\`\`\`
+\`\`\`http
 GET /api/auth/oauth/{provider}
 provider: google | github | kakao
 
 리다이렉트 후 콜백:
 GET /api/auth/oauth/callback?code=...&state=...
 \`\`\`
+
+### 프로필 및 사용자 정보 API
+
+#### 내 정보 조회
+\`\`\`http
+GET /api/users/me
+Authorization: Bearer {token}
+
+Response:
+{
+"id": "user_id",
+"email": "user@example.com",
+"name": "홍길동",
+"profileImage": "https://cdn.example.com/profile.jpg",
+"provider": "LOCAL" // LOCAL, KAKAO, GOOGLE 등
+}
+\`\`\`
+
+#### 내 정보 수정 (닉네임, 프로필 사진)
+*참고: 프로필 사진 변경 시 먼저 `POST /api/presigned-url` (imageType: "PROFILE_IMAGE")를 호출하여 S3에 이미지를 업로드한 후 반환된 URL을 전달합니다.*
+\`\`\`http
+PUT /api/users/me
+Authorization: Bearer {token}
+Content-Type: application/json
+
+{
+"name": "변경된 닉네임",
+"profileImage": "https://cdn.example.com/new_profile.jpg"
+}
+
+Response:
+{
+"id": "user_id",
+"name": "변경된 닉네임",
+"profileImage": "https://cdn.example.com/new_profile.jpg"
+}
+\`\`\`
+
+### 나의 활동 API
+
+#### 내가 등록한 분실물 목록 조회
+\`\`\`http
+GET /api/markers/me
+Authorization: Bearer {token}
+
+Response:
+{
+"markers": [
+{
+"id": "marker_id",
+"name": "아이폰 15 Pro",
+"category": "핸드폰",
+"lostDate": "2026-03-25",
+"location": "서울 중구 명동",
+"images": ["image_url_1"],
+"status": "ACTIVE" // ACTIVE(진행중), RESOLVED(찾음) 등
+}
+]
+}
+\`\`\`
+
+#### 내가 등록한 분실물 삭제
+\`\`\`http
+DELETE /api/markers/{markerId}
+Authorization: Bearer {token}
+
+Response:
+HTTP Status 200 OK
+\`\`\`
+
+#### 분실물 상태 변경 (찾음 처리)
+\`\`\`http
+PATCH /api/markers/{markerId}/status
+Authorization: Bearer {token}
+Content-Type: application/json
+
+{
+"status": "RESOLVED"
+}
+
+Response:
+HTTP Status 200 OK
+\`\`\`
+
+### 보안 및 계정 API
+
+#### 비밀번호 변경 (일반 로그인 사용자용)
+\`\`\`http
+PUT /api/users/password
+Authorization: Bearer {token}
+Content-Type: application/json
+
+{
+"currentPassword": "oldPassword123",
+"newPassword": "newPassword456"
+}
+
+Response:
+HTTP Status 200 OK
+\`\`\`
+
+#### 회원 탈퇴
+\`\`\`http
+DELETE /api/users/me
+Authorization: Bearer {token}
+
+Response:
+HTTP Status 200 OK
+\`\`\`
+
 
 ### 지도/마커 API
 
@@ -101,12 +212,8 @@ GET /api/auth/oauth/callback?code=...&state=...
 * **유저 마커(`type: "user"`)**: `itemInfo`에 상세 정보를 포함하여 반환합니다.
 * **경찰서 마커(`type: "police"`)**: 데이터 최적화를 위해 `items` 배열은 제외하고 마커 기본 정보만 반환합니다.
 
-
-#### 2. 경찰서 보관 분실물 목록 조회 (경찰서 마커 클릭 시 호출)
-특정 경찰서에 보관 중인 분실물 목록을 조회합니다.
-
 #### 마커 목록 조회
-\`\`\`
+\`\`\`http
 GET /api/markers
 Authorization: Bearer {token}
 
@@ -126,10 +233,13 @@ Response:
 }
 \`\`\`
 
+#### 2. 경찰서 보관 분실물 목록 조회 (경찰서 마커 클릭 시 호출)
+특정 경찰서에 보관 중인 분실물 목록을 조회합니다.
+
 ### 분실물 API
 
 #### 분실물 등록
-\`\`\`
+\`\`\`http
 POST /api/lost-items
 Authorization: Bearer {token}
 Content-Type: application/json
@@ -156,7 +266,7 @@ Response:
 ### 이미지 업로드 API
 
 #### 이미지 업로드
-\`\`\`
+\`\`\`http
 POST /api/upload/images
 Authorization: Bearer {token}
 Content-Type: multipart/form-data
@@ -175,7 +285,7 @@ Response:
 ### 채팅 API
 
 #### 채팅방 목록 조회
-\`\`\`
+\`\`\`http
 GET /api/chats
 Authorization: Bearer {token}
 
@@ -196,7 +306,7 @@ Response:
 \`\`\`
 
 #### 채팅방 생성
-\`\`\`
+\`\`\`http
 POST /api/chats
 Authorization: Bearer {token}
 Content-Type: application/json
@@ -213,7 +323,7 @@ Response:
 \`\`\`
 
 #### 채팅 메시지 조회
-\`\`\`
+\`\`\`http
 GET /api/chats/{chatId}
 Authorization: Bearer {token}
 
@@ -238,7 +348,7 @@ Response:
 \`\`\`
 
 #### 메시지 전송
-\`\`\`
+\`\`\`http
 POST /api/chats/{chatId}/messages
 Authorization: Bearer {token}
 Content-Type: application/json
@@ -281,16 +391,17 @@ Authorization: Bearer {token}
 
 ## 프로젝트 구조
 
-\`\`\`
+\`\`\`text
 src/
 ├── app/
 │   ├── components/
 │   │   ├── MapPage.tsx           # 메인 지도 페이지
-│   │   ├── MarkerPopup.tsx        # 마커 클릭 시 팝업
+│   │   ├── MarkerPopup.tsx       # 마커 클릭 시 팝업
 │   │   ├── RegisterItemPage.tsx  # 분실물 등록 페이지
 │   │   ├── ChatRoomList.tsx      # 채팅방 목록
 │   │   ├── ChatPage.tsx          # 채팅 페이지
 │   │   ├── LoginPage.tsx         # 로그인/회원가입 페이지
+│   │   ├── ProfilePage.tsx       # 프로필 및 마이페이지
 │   │   └── RootLayout.tsx        # 레이아웃 (헤더, 네비게이션)
 │   ├── utils/
 │   │   └── kakaoMapLoader.ts     # 카카오맵 스크립트 로더
@@ -324,4 +435,3 @@ pnpm install
 ## 라이선스
 
 MIT
-\`\`\`

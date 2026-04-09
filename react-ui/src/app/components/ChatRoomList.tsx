@@ -1,12 +1,12 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { MessageSquare, Search } from "lucide-react";
-import api from "../utils/axiosInstance"; // 🌟 백엔드 API 요청용
+import api from "../utils/axiosInstance";
 
 interface ChatRoom {
   id: string;
-  itemName: string;
-  itemImage: string;
+  markerName: string;
+  markerImage: string;
   otherUserName: string;
   lastMessage: string;
   lastMessageTime: string;
@@ -24,78 +24,31 @@ export default function ChatRoomList() {
   }, []);
 
   const loadChatRooms = async () => {
-    // TODO: 실제 백엔드 API 호출
-    // try {
-    //   const response = await api.get('/api/chats');
-    //   setChatRooms(response.data.chatRooms); // 백엔드 응답 형태에 맞게 수정 필요
-    //   setIsLoading(false);
-    // } catch (error) {
-    //   console.error("채팅방 목록을 불러오지 못했습니다.", error);
-    // }
-
-    // Mock 데이터
-    setTimeout(() => {
-      const mockChatRooms: ChatRoom[] = [
-        {
-          id: "chat-1",
-          itemName: "아이폰 15 Pro",
-          itemImage: "https://picsum.photos/80/80?random=1",
-          otherUserName: "김철수",
-          lastMessage: "혹시 케이스 색상이 어떻게 되나요?",
-          lastMessageTime: "2분 전",
-          unreadCount: 2,
-        },
-        {
-          id: "chat-2",
-          itemName: "갈색 가죽 지갑",
-          itemImage: "https://picsum.photos/80/80?random=2",
-          otherUserName: "이영희",
-          lastMessage: "감사합니다!",
-          lastMessageTime: "30분 전",
-          unreadCount: 0,
-        },
-        {
-          id: "chat-3",
-          itemName: "에어팟 프로",
-          itemImage: "https://picsum.photos/80/80?random=3",
-          otherUserName: "박민수",
-          lastMessage: "내일 만나서 확인해도 될까요?",
-          lastMessageTime: "1시간 전",
-          unreadCount: 1,
-        },
-        {
-          id: "chat-4",
-          itemName: "검은색 백팩",
-          itemImage: "https://picsum.photos/80/80?random=4",
-          otherUserName: "정수진",
-          lastMessage: "네, 알겠습니다.",
-          lastMessageTime: "2시간 전",
-          unreadCount: 0,
-        },
-        {
-          id: "chat-5",
-          itemName: "은색 노트북",
-          itemImage: "https://picsum.photos/80/80?random=5",
-          otherUserName: "최현우",
-          lastMessage: "사진 좀 더 보내주실 수 있나요?",
-          lastMessageTime: "어제",
-          unreadCount: 0,
-        },
-      ];
-
-      setChatRooms(mockChatRooms);
+    try {
+      const response = await api.get('/api/chats');
+      const roomsData = response.data.chatRooms || response.data;
+      setChatRooms(Array.isArray(roomsData) ? roomsData : []);
+    } catch (error) {
+      console.error("채팅방 목록을 불러오지 못했습니다.", error);
+    } finally {
       setIsLoading(false);
-    }, 500);
+    }
   };
 
-  const filteredChatRooms = chatRooms.filter(
+  const filteredChatRooms = (Array.isArray(chatRooms) ? chatRooms : []).filter(
     (room) =>
-      room.itemName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      room.otherUserName.toLowerCase().includes(searchQuery.toLowerCase())
+      room.markerName?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      room.otherUserName?.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
   const handleChatClick = (chatId: string) => {
     navigate(`/chats/${chatId}`);
+  };
+
+  const formatTime = (timeString: string) => {
+    if (!timeString) return "";
+    const date = new Date(timeString);
+    return date.toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" });
   };
 
   if (isLoading) {
@@ -111,7 +64,6 @@ export default function ChatRoomList() {
       <div className="bg-white border-b px-4 py-3">
         <h1 className="text-xl font-bold mb-3">채팅</h1>
 
-        {/* 검색 */}
         <div className="relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
           <input
@@ -124,7 +76,6 @@ export default function ChatRoomList() {
         </div>
       </div>
 
-      {/* 채팅방 목록 */}
       <div className="flex-1 overflow-y-auto">
         {filteredChatRooms.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-full text-gray-500">
@@ -139,11 +90,10 @@ export default function ChatRoomList() {
                 onClick={() => handleChatClick(room.id)}
                 className="bg-white px-4 py-3 hover:bg-gray-50 cursor-pointer transition-colors flex gap-3"
               >
-                {/* 물건 이미지 */}
                 <div className="relative">
                   <img
-                    src={room.itemImage}
-                    alt={room.itemName}
+                    src={room.markerImage || "https://via.placeholder.com/80"}
+                    alt={room.markerName}
                     className="w-14 h-14 rounded-lg object-cover"
                   />
                   {room.unreadCount > 0 && (
@@ -153,12 +103,11 @@ export default function ChatRoomList() {
                   )}
                 </div>
 
-                {/* 채팅 정보 */}
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between mb-1">
-                    <div className="font-medium truncate">{room.itemName}</div>
+                    <div className="font-medium truncate">{room.markerName}</div>
                     <div className="text-xs text-gray-500 whitespace-nowrap ml-2">
-                      {room.lastMessageTime}
+                      {formatTime(room.lastMessageTime)}
                     </div>
                   </div>
                   <div className="text-sm text-gray-600 mb-1">

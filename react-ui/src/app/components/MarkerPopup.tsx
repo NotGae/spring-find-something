@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { motion } from "motion/react";
 import { X, ChevronLeft, ChevronRight, MessageSquare, ImageOff } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom"; // react-router-dom을 사용하신다면 변경 확인
 import api from "../utils/axiosInstance";
 
 interface LostItem {
@@ -13,7 +13,7 @@ interface LostItem {
   lostDate: string;
   location: string;
   userId?: string;
-  userName?: string;
+  displayName?: string;
 }
 
 interface MarkerData {
@@ -22,7 +22,6 @@ interface MarkerData {
   name: string;
   type: "police" | "user";
   category?: string;
-  items?: LostItem[]; // 이제 프론트에서 들고 있지 않아도 무방합니다
   itemInfo?: LostItem;
 }
 
@@ -33,6 +32,15 @@ interface MarkerPopupProps {
 
 export default function MarkerPopup({ marker, onClose }: MarkerPopupProps) {
   const navigate = useNavigate();
+
+  // 1. 현재 로그인한 유저 정보 가져오기
+  const userString = localStorage.getItem("user");
+  const currentUser = userString ? JSON.parse(userString) : null;
+  const currentUserId = currentUser?.id;
+
+  // 2. 이 마커가 내 마커인지 판별
+  const isMyMarker = String(currentUserId) === String(marker.itemInfo?.userId || marker.userId);
+
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
 
   // 🌟 실제 서버 연동 무한 스크롤을 위한 상태들
@@ -126,15 +134,27 @@ export default function MarkerPopup({ marker, onClose }: MarkerPopupProps) {
     return () => observer.disconnect();
   }, [hasMore, page, isLoading, marker.type, fetchPoliceItems, displayedItems.length]);
 
-  const handleChatClick = (item: LostItem) => {
-    // TODO: 실제 백엔드 API 호출하여 채팅방 생성
-    // try {
-    //   const response = await api.post('/api/chats', {itemId: item.id, userId: item.userId});
-    //   const chatId = response.data.chatId; // 실제 응답에 맞게 수정
-    //   navigate(`/chats/${chatId}`);
-    // } catch (error) {
-    //   console.error("채팅방을 생성하지 못했습니다.", error);
-    // }
+  const handleChatClick = async (item: LostItem) => {
+    try {
+      const response = await api.post('/api/chats', {
+        markerId: item.id,
+        userId: item.itemInfo ? item.itemInfo.userId : item.userId
+      });
+
+      // 🌟 백엔드 응답 키값이 chatId, id, chatRoomId 중 무엇이든 다 잡아냅니다.
+      // 만약 response.data 자체가 문자열 ID라면 그것을 그대로 씁니다.
+      const chatId = response.data.chatId || response.data.id || response.data.chatRoomId || response.data;
+
+      // 🌟 방어 로직: ID를 못 찾았으면 이동하지 않고 경고창을 띄웁니다.
+      if (!chatId || chatId === "undefined") {
+        alert("채팅방 ID를 확인할 수 없습니다. 콘솔(F12)을 확인해 주세요.");
+        return;
+      }
+
+      navigate(`/chats/${chatId}`);
+    } catch (error) {
+      console.error("채팅방을 생성하지 못했습니다.", error);
+    }
   };
 
   const nextImage = () => {
@@ -295,17 +315,24 @@ export default function MarkerPopup({ marker, onClose }: MarkerPopupProps) {
 
                   <div>
                     <div className="text-sm text-gray-600 mb-1">등록자</div>
-                    <div className="text-gray-800">{marker.itemInfo.userName}</div>
+                    <div className="text-gray-800">{marker.itemInfo.displayName}</div>
                   </div>
 
-                  {/* 채팅하기 버튼 */}
-                  <button
-                    onClick={() => handleChatClick(marker.itemInfo!)}
-                    className="w-full bg-blue-600 text-white py-3 rounded-lg hover:bg-blue-700 transition-colors flex items-center justify-center gap-2"
-                  >
-                    <MessageSquare className="w-5 h-5" />
-                    채팅하기
-                  </button>
+                  {/* 🌟 조건부 렌더링: 내 마커일 때는 채팅 버튼 숨김 처리 */}
+                  {!isMyMarker ? (
+                    <button
+                      onClick={() => handleChatClick(marker.itemInfo!)}
+                      className="w-full bg-blue-600 text-white py-3 rounded-lg hover:bg-blue-700 transition-colors flex items-center justify-center gap-2"
+                    >
+                      <MessageSquare className="w-5 h-5" />
+                      채팅하기
+                    </button>
+                  ) : (
+                    <div className="w-full bg-gray-100 text-gray-500 py-3 rounded-lg text-center font-medium flex items-center justify-center gap-2">
+                      내가 등록한 분실물
+                    </div>
+                  )}
+
                 </div>
               </div>
             )

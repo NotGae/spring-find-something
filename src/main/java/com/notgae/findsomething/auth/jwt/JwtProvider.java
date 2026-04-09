@@ -1,5 +1,6 @@
 package com.notgae.findsomething.auth.jwt;
 
+import com.notgae.findsomething.member.dtos.MemberDetails;
 import io.jsonwebtoken.*;
 import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
@@ -30,17 +31,14 @@ public class JwtProvider {
     private final long accessTokenValidityTime;
     @Getter
     private final long refreshTokenValidityTime;
-    private final UserDetailsService userDetailsService;
 
     public JwtProvider(@Value("${jwt.secret}") String secretKey,
                        @Value("${jwt.access-token-validity-in-milliseconds}") long accessTokenValidityTime,
-                       @Value("${jwt.refresh-token-validity-in-milliseconds}") long refreshTokenValidityTime,
-                       UserDetailsService userDetailsService) {
+                       @Value("${jwt.refresh-token-validity-in-milliseconds}") long refreshTokenValidityTime) {
         byte[] keyBytes = Decoders.BASE64.decode(secretKey);
         this.key = Keys.hmacShaKeyFor(keyBytes);
         this.accessTokenValidityTime = accessTokenValidityTime;
         this.refreshTokenValidityTime = refreshTokenValidityTime;
-        this.userDetailsService = userDetailsService;
     }
 
     public String createRefreshToken(Authentication authentication) {
@@ -60,12 +58,19 @@ public class JwtProvider {
                 .map(GrantedAuthority::getAuthority)
                 .collect(Collectors.joining(","));
 
+        MemberDetails memberDetails = (MemberDetails) authentication.getPrincipal();
+
         long now = (new Date()).getTime();
         Date validity = new Date(now + this.accessTokenValidityTime);
 
         return Jwts.builder()
-                .subject(authentication.getName())
-                .claim("auth", authorities) // 권한 정보 저장
+                .subject(memberDetails.getUsername()) // username
+                .claim("auth", authorities)
+                .claim("id", memberDetails.getId())                   // ✅ 컨트롤러에서 auth.getId()를 쓰기 위해 필수!
+                .claim("email", memberDetails.getEmail())             // ✅ 추가 정보
+                .claim("displayName", memberDetails.getDisplayName()) // ✅ 추가 정보
+                .claim("provider", memberDetails.getProvider())
+                .claim("picture", memberDetails.getPicture())
                 .expiration(validity)
                 .signWith(key)
                 .compact();
@@ -83,9 +88,28 @@ public class JwtProvider {
             throw new RuntimeException("권한 정보가 없는 토큰입니다.");
         }
 
-        UserDetails principal = userDetailsService.loadUserByUsername(claims.getSubject());
+        Collection<? extends GrantedAuthority> authorities =
+                Arrays.stream(claims.get("auth").toString().split(","))
+                        .map(SimpleGrantedAuthority::new)
+                        .collect(Collectors.toList());
 
-        return new UsernamePasswordAuthenticationToken(principal, accessToken, principal.getAuthorities());
+        // JWT에 들어있는 숫자 타입은 안전하게 파싱하기 위해 String 변환 후 Long으로 만듭니다.
+        Long id = claims.get("id") != null ? Long.valueOf(claims.get("id").toString()) : null;
+
+        // 🚀 핵심: DB를 거치지 않고 직접 MemberDetails를 생성하여 SecurityContext에 밀어넣음!
+        MemberDetails principal = MemberDetails.builder()
+                .id(id)
+                .username(claims.getSubject())
+                .email(claims.get("email", String.class))
+                .displayName(claims.get("displayName", String.class))
+                .provider(claims.get("provider", String.class))
+                .picture(claims.get("picture", String.class))
+                .password("") // 비밀번호는 어차피 인증 필터 지났으므로 불필요
+                .role(claims.get("auth").toString())
+                .enabled(true)
+                .build();
+
+        return new UsernamePasswordAuthenticationToken(principal, accessToken, authorities);
     }
 
     // 3. 토큰의 유효성 검증
@@ -94,13 +118,13 @@ public class JwtProvider {
             Jwts.parser().verifyWith(key).build().parseSignedClaims(token);
             return true;
         } catch (io.jsonwebtoken.security.SecurityException | MalformedJwtException e) {
-            log.info("잘못된 JWT 서명입니다.");
+            log.debug("잘못된 JWT 서명입니다.");
         } catch (ExpiredJwtException e) {
-            log.info("만료된 JWT 토큰입니다.");
+            log.debug("만료된 JWT 토큰입니다.");
         } catch (UnsupportedJwtException e) {
-            log.info("지원되지 않는 JWT 토큰입니다.");
+            log.debug("지원되지 않는 JWT 토큰입니다.");
         } catch (IllegalArgumentException e) {
-            log.info("JWT 토큰이 잘못되었습니다.");
+            log.debug("JWT 토큰이 잘못되었습니다.");
         }
         return false;
     }

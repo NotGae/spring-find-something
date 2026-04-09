@@ -6,9 +6,11 @@ import com.notgae.findsomething.auth.security.OAuth2LoginFailureHandler;
 import com.notgae.findsomething.auth.security.OAuth2LoginSuccessHandler;
 import com.notgae.findsomething.config.filter.GlobalRateLimitFilter;
 import com.notgae.findsomething.member.service.CustomOAuth2UserService;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -45,17 +47,25 @@ public class SecurityConfig {
                 .formLogin(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
 
-                // 2. 세션 관리 정책을 STATELESS(상태 비저장)로 설정
-                //    이제 서버는 세션을 생성하거나 사용하지 않습니다.
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 
-                // 3. 우리가 만든 JwtAuthenticationFilter를 UsernamePasswordAuthenticationFilter 앞에 추가
                 .addFilterBefore(new JwtAuthenticationFilter(jwtProvider), UsernamePasswordAuthenticationFilter.class)
-
+                .exceptionHandling(exceptions -> exceptions
+                        .authenticationEntryPoint((request, response, authException) -> {
+                            response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "인증이 필요합니다.");
+                        })
+                        .accessDeniedHandler((request, response, accessDeniedException) -> {
+                            response.sendError(HttpServletResponse.SC_FORBIDDEN, "권한이 없습니다.");
+                        })
+                )
                 // 4. 요청별 접근 권한 설정
                 .authorizeHttpRequests(auth -> auth
                         // "/auth/**", "/login/**" 등 인증이 필요 없는 API 경로는 모두 허용
                         .requestMatchers("/api/auth/**", "/login/**", "/oauth2/**", "/").permitAll()
+                        .requestMatchers("/ws-stomp/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/markers").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/markers/police/*/items").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/markers/user/*").permitAll() // 유저 마커 상세 조회가 따로 있다면 추가
                         // 그 외 모든 요청은 반드시 인증(로그인)을 거쳐야 함
                         .anyRequest().authenticated()
                 )
@@ -74,7 +84,7 @@ public class SecurityConfig {
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
         configuration.setAllowedOrigins(Arrays.asList("http://localhost:3000")); // 프론트 주소
-        configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "OPTIONS"));
+        configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(Arrays.asList("*"));
         configuration.setAllowCredentials(true); // 쿠키/인증정보 포함 시 필수
 

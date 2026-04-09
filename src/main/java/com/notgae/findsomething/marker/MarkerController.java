@@ -1,9 +1,7 @@
 package com.notgae.findsomething.marker;
 
-import com.notgae.findsomething.marker.dtos.LostItemRequestDto;
-import com.notgae.findsomething.marker.dtos.LostItemResponseDto;
-import com.notgae.findsomething.marker.dtos.MarkerResponse;
-import com.notgae.findsomething.marker.dtos.PoliceItemResponse;
+import com.notgae.findsomething.marker.dtos.*;
+import com.notgae.findsomething.marker.enums.UserMarkerStatus;
 import com.notgae.findsomething.member.dtos.MemberDetails;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -57,5 +55,34 @@ public class MarkerController {
 
         // 2. 등록 완료된 데이터 반환
         return ResponseEntity.ok(response);
+    }
+
+    @GetMapping("/me")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<Map<String, List<MyMarkerResponse>>> getMyMarkers(@AuthenticationPrincipal MemberDetails auth) {
+        List<MyMarkerResponse> myMarkers = markerService.getUserMarkersById(auth.getId());
+        return ResponseEntity.ok(Map.of("markers", myMarkers));
+    }
+    @DeleteMapping("/{markerId}")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<Void> deleteUserMarker(@AuthenticationPrincipal MemberDetails auth,
+                                 @PathVariable("markerId") Long markerId) {
+        markerService.deleteUserMarker(auth.getId(), markerId);
+
+        return ResponseEntity.ok().build();
+    }
+
+    @PatchMapping("/{markerId}/status")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<Void> changeMarkerStatus(
+            @AuthenticationPrincipal MemberDetails auth,
+            @PathVariable("markerId") Long markerId,
+            @RequestBody MarkerStatusRequest request
+    ) {
+        UserMarkerStatus validStatus = UserMarkerStatus.fromString(request.status());
+
+        markerService.changeMarkerStatus(auth.getId(), markerId, validStatus);
+
+        return ResponseEntity.ok().build();
     }
 }

@@ -3,14 +3,10 @@ package com.notgae.findsomething.member.service;
 import com.notgae.findsomething.exceptions.ResourceNotFoundException;
 import com.notgae.findsomething.member.Member;
 import com.notgae.findsomething.member.MemberRepository;
-import com.notgae.findsomething.member.dtos.MemberDto;
-import com.notgae.findsomething.member.dtos.MemberUpdateDto;
-import com.notgae.findsomething.member.dtos.RegisterForm;
+import com.notgae.findsomething.member.dtos.*;
 import com.notgae.findsomething.member.exceptions.DuplicateMemberException;
 import com.notgae.findsomething.role.Role;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -55,18 +51,32 @@ public class MemberService {
         memberRepository.delete(member);
     }
 
+    @Transactional
+    public void updatePassword(MemberPasswordUpdateRequestDto dto, Long memberId) {
+        Member member = memberRepository.findById(memberId)
+                .orElseThrow(() -> new IllegalArgumentException("잘못된 값입니다."));
+
+        String hashedCurrentPassword = passwordEncoder.encode(dto.getCurrentPassword());
+
+        if(hashedCurrentPassword.equals(member.getPassword())) {
+            member.updatePassword(passwordEncoder.encode(dto.getNewPassword()));
+        } else {
+            throw new IllegalArgumentException("잘못된 값입니다.");
+        }
+    }
+
     @Transactional(readOnly = true)
-    public Member findByMemberId(Long memberId) {
+    public MemberResponseDto findByMemberId(Long memberId) {
         Member member = memberRepository.findById(memberId)
                 .orElseThrow(() -> new ResourceNotFoundException("회원을 찾을 수 없습니다."));
-
-        return member;
-    }
-    @Transactional(readOnly = true)
-    public Page<MemberDto> findAll(Pageable pageable) {
-        Page<MemberDto> result = memberRepository.findAll(pageable).map(member -> MemberDto.of(member));
-
-        return result;
+        MemberResponseDto responseDto = MemberResponseDto.builder()
+                .id(member.getId())
+                .displayName(member.getDisplayName())
+                .email(member.getEmail())
+                .profileImage(member.getPicture())
+                .provider(member.getProvider())
+                .build();
+        return responseDto;
     }
     @Transactional
     public void updateEnabledState(Long memberId) {
@@ -75,13 +85,9 @@ public class MemberService {
         member.setEnabled(!member.isEnabled());
     }
     @Transactional
-    public void updateMember(Long memberId, MemberUpdateDto dto) {
+    public MemberUpdateResponseDto updateMember(Long memberId, MemberUpdateRequestDto dto) {
         Member member = memberRepository.findById(memberId)
                 .orElseThrow(() -> new ResourceNotFoundException("회원을 찾을 수 없습니다."));
-
-        if (!passwordEncoder.matches(dto.getCurrentPassword(), member.getPassword())) {
-            throw new IllegalArgumentException("현재 비밀번호가 일치하지 않습니다.");
-        }
 
         if (dto.getDisplayName() != null && !dto.getDisplayName().isBlank()
                 && !dto.getDisplayName().equals(member.getDisplayName())) {
@@ -91,9 +97,16 @@ public class MemberService {
             }
             member.updateDisplayName(dto.getDisplayName());
         }
-
-        if (dto.getNewPassword() != null && !dto.getNewPassword().isBlank()) {
-            member.updatePassword(passwordEncoder.encode(dto.getNewPassword()));
+        if (dto.getProfileImage() != null && !dto.getProfileImage().isBlank()) {
+            member.updatePicture(dto.getProfileImage());
         }
+
+        MemberUpdateResponseDto responseDto = MemberUpdateResponseDto.builder()
+                .id(memberId)
+                .displayName(dto.getDisplayName())
+                .profileImage(dto.getProfileImage())
+                .build();
+
+        return responseDto;
     }
 }

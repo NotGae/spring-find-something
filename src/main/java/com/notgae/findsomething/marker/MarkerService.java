@@ -4,14 +4,13 @@ import com.notgae.findsomething.baseEntity.BaseMapEntity;
 import com.notgae.findsomething.external.policeExternal.dtos.PoliceItemDto;
 import com.notgae.findsomething.external.policeExternal.services.PoliceStationQueryService;
 import com.notgae.findsomething.kakaoExternal.KakaoGeoService;
-import com.notgae.findsomething.marker.dtos.LostItemRequestDto;
-import com.notgae.findsomething.marker.dtos.LostItemResponseDto;
-import com.notgae.findsomething.marker.dtos.MarkerResponse;
-import com.notgae.findsomething.marker.dtos.PoliceItemResponse;
+import com.notgae.findsomething.marker.dtos.*;
 import com.notgae.findsomething.marker.entity.PoliceStationMarker;
 
 import com.notgae.findsomething.marker.entity.UserMarker;
-import com.notgae.findsomething.marker.enums.Category;
+import com.notgae.findsomething.marker.enums.UserMarkerStatus;
+import com.notgae.findsomething.marker.repository.MarkerRepository;
+import com.notgae.findsomething.marker.repository.UserMarkerRepository;
 import com.notgae.findsomething.member.Member;
 import com.notgae.findsomething.member.MemberRepository;
 import lombok.RequiredArgsConstructor;
@@ -19,7 +18,6 @@ import org.locationtech.jts.geom.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -31,6 +29,7 @@ import java.util.stream.Collectors;
 public class MarkerService {
 
     private final MarkerRepository markerRepository;
+    private final UserMarkerRepository userMarkerRepository;
     private final MemberRepository memberRepository;
     private final KakaoGeoService kakaoGeoService;
     private final PoliceStationQueryService policeStationQueryService;
@@ -46,7 +45,7 @@ public class MarkerService {
         };
         Polygon boundingBox = geometryFactory.createPolygon(coordinates);
 
-        List<BaseMapEntity> markers = markerRepository.findMarkersWithinScreen(boundingBox);
+        List<BaseMapEntity> markers = markerRepository.findMarkersWithinArea(boundingBox);
 
         return markers.stream()
                 .map(MarkerResponse::fromEntity)
@@ -84,14 +83,6 @@ public class MarkerService {
     @Transactional
     public LostItemResponseDto createLostItem(LostItemRequestDto request, Long userId) {
         Member member = memberRepository.findById(userId).orElseThrow(() -> new IllegalArgumentException("유저를 찾을 수 없습니다."));
-//        private String name;           // "아이폰 15 Pro"
-//        private String description;    // "검은색 케이스..."
-//        private String category;       // "핸드폰"
-//        private LocalDate lostDate;    // "2026-03-25"
-//        private String location;       // "서울 중구 명동"
-//        private Double latitude;       // 37.5665
-//        private Double longitude;      // 126.978
-//        private List<String> images;   // ["https://s3.../img1.jpg", "https://s3.../img2.jpg"]
 
         String address = request.getLocation() != null ? request.getLocation() : "";
         String[] addressParts = address.split(" ");
@@ -132,5 +123,34 @@ public class MarkerService {
                 .id(savedMarker.getId())
                 .userId(member.getId())
                 .build();
+    }
+
+    @Transactional(readOnly = true)
+    public List<MyMarkerResponse> getUserMarkersById(Long memberId) {
+        List<UserMarker> markers = userMarkerRepository.findByUserId(memberId);
+
+        return markers.stream()
+                .map(MyMarkerResponse::fromEntity)
+                .collect(Collectors.toList());
+    }
+
+    @Transactional
+    public void deleteUserMarker(Long memberId, Long markerId) {
+        UserMarker marker = userMarkerRepository.findById(markerId)
+                .orElseThrow(() -> new IllegalArgumentException("해당 마커를 찾을 수 없습니다."));
+
+        if(marker.getUser().getId().equals(memberId)) {
+            marker.setDeleted(true);
+        }
+    }
+
+    @Transactional
+    public void changeMarkerStatus(Long memberId, Long markerId, UserMarkerStatus status) {
+        UserMarker marker = userMarkerRepository.findById(markerId)
+                .orElseThrow(() -> new IllegalArgumentException("해당 마커를 찾을 수 없습니다."));
+
+        if(marker.getUser().getId().equals(memberId)) {
+            marker.setStatus(status);
+        }
     }
 }

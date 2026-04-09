@@ -2,13 +2,14 @@ package com.notgae.findsomething.marker.entity;
 
 import com.notgae.findsomething.baseEntity.BaseMapEntity;
 import com.notgae.findsomething.marker.enums.Category;
+import com.notgae.findsomething.marker.enums.UserMarkerStatus;
 import com.notgae.findsomething.member.Member;
 import jakarta.persistence.*;
-import lombok.AccessLevel;
-import lombok.Builder;
-import lombok.Getter;
-import lombok.NoArgsConstructor;
+import lombok.*;
 import lombok.experimental.SuperBuilder;
+import org.hibernate.annotations.ColumnDefault;
+import org.hibernate.annotations.SQLDelete;
+import org.hibernate.annotations.SQLRestriction;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -20,6 +21,7 @@ import java.util.List;
 @DiscriminatorValue("USER") // 대문자 통일 권장
 @SuperBuilder // ✅ SuperBuilder 사용 (직접 작성한 생성자 삭제)
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
+@SQLRestriction("is_deleted = false")
 public class UserMarker extends BaseMapEntity {
 
     @Column(columnDefinition = "TEXT", nullable = false)
@@ -38,6 +40,19 @@ public class UserMarker extends BaseMapEntity {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "member_id")
     private Member user;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    @ColumnDefault("'ACTIVE'")
+    @Builder.Default
+    @Setter
+    private UserMarkerStatus status = UserMarkerStatus.ACTIVE;
+
+    @Column(name = "is_deleted", nullable = false)
+    @ColumnDefault("false")
+    @Builder.Default
+    @Setter
+    private boolean isDeleted = false;
 
     @ElementCollection(fetch = FetchType.LAZY)
     @CollectionTable(name = "user_marker_images", joinColumns = @JoinColumn(name = "user_marker_id"))

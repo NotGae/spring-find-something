@@ -32,7 +32,7 @@ export default function LoginPage() {
 
       const response = await api.post(url, body);
 
-      const { token, user } = response.json();
+      const { token, user } = response.data;
       localStorage.setItem('token', token);
       localStorage.setItem('user', JSON.stringify(user));
 

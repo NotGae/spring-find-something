@@ -2,7 +2,6 @@ package com.notgae.findsomething.config.filter;
 
 import io.github.bucket4j.Bandwidth;
 import io.github.bucket4j.Bucket;
-import io.github.bucket4j.Refill;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -25,20 +24,29 @@ public class GlobalRateLimitFilter extends OncePerRequestFilter {
 
     // 1. 로그인 제어: 1초에 2번 허용
     private Bucket createLoginBucket() {
-        Refill refill = Refill.greedy(2, Duration.ofSeconds(1));
-        return Bucket.builder().addLimit(Bandwidth.classic(2, refill)).build();
+        Bandwidth limit = Bandwidth.builder()
+                .capacity(2)
+                .refillGreedy(2, Duration.ofSeconds(1))
+                .build();
+        return Bucket.builder().addLimit(limit).build();
     }
 
     // 2. 검색 제어: 1초에 5번 허용 (유저의 자연스러운 타이핑/클릭 감안)
     private Bucket createSearchBucket() {
-        Refill refill = Refill.greedy(5, Duration.ofSeconds(1));
-        return Bucket.builder().addLimit(Bandwidth.classic(5, refill)).build();
+        Bandwidth limit = Bandwidth.builder()
+                .capacity(5)
+                .refillGreedy(5, Duration.ofSeconds(1))
+                .build();
+        return Bucket.builder().addLimit(limit).build();
     }
 
     // 3. 결제 제어: 1초에 1번 허용 (결제 버튼 연타, PG사 API 어뷰징 방지)
     private Bucket createPaymentBucket() {
-        Refill refill = Refill.greedy(1, Duration.ofSeconds(1));
-        return Bucket.builder().addLimit(Bandwidth.classic(1, refill)).build();
+        Bandwidth limit = Bandwidth.builder()
+                .capacity(1)
+                .refillGreedy(1, Duration.ofSeconds(1))
+                .build();
+        return Bucket.builder().addLimit(limit).build();
     }
 
     @Override

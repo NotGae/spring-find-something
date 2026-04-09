@@ -1,12 +1,13 @@
 import { useState, useEffect, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { ArrowLeft, Send, Image as ImageIcon } from "lucide-react";
-import api from "../utils/axiosInstance"; // 🌟 백엔드 API 요청용
-import axios from "axios"; // 🌟 S3 직접 업로드용 (토큰 포함 방지)
+import api from "../utils/axiosInstance";
+import axios from "axios";
+import { Client } from "@stomp/stompjs"; // 🌟 STOMP 클라이언트 임포트
 
 interface Message {
   id: string;
-  senderId: string;
+  senderId: number;
   senderName: string;
   content: string;
   imageUrl?: string;
@@ -15,8 +16,8 @@ interface Message {
 }
 
 interface ChatInfo {
-  itemName: string;
-  itemImage: string;
+  markerName: string;
+  markerImage: string;
   otherUserName: string;
 }
 
@@ -27,18 +28,27 @@ export default function ChatPage() {
   const [newMessage, setNewMessage] = useState("");
   const [chatInfo, setChatInfo] = useState<ChatInfo | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const currentUserId = "current-user"; // Mock: 실제로는 인증된 사용자 ID
+  const stompClient = useRef<Client | null>(null); // 🌟 웹소켓 클라이언트 객체를 담을 Ref
+
+  const userString = localStorage.getItem("user");
+  const currentUser = userString ? JSON.parse(userString) : null;
+  const currentUserId = currentUser?.id;
+  const token = localStorage.getItem("token"); // 🌟 헤더에 실어보낼 토큰
 
   useEffect(() => {
-    loadChatData();
-    // TODO: 실시간 채팅을 위한 WebSocket 연결
-    // const ws = new WebSocket('wss://your-backend.com/chat/' + chatId);
-    // ws.onmessage = (event) => {
-    //   const message = JSON.parse(event.data);
-    //   setMessages(prev => [...prev, message]);
-    // };
-    // return () => ws.close();
+    if (chatId && chatId !== "undefined") {
+      loadChatData();
+      connectWebSocket();
+    }
+
+    // 🌟 컴포넌트 언마운트(채팅방 나가기) 시 웹소켓 연결 해제
+    return () => {
+      if (stompClient.current) {
+        stompClient.current.deactivate();
+      }
+    };
   }, [chatId]);
 
   useEffect(() => {
@@ -50,170 +60,124 @@ export default function ChatPage() {
   };
 
   const loadChatData = async () => {
-    // TODO: 실제 백엔드 API 호출
-    // try {
-    //   const response = await api.get(`/api/chats/${chatId}`);
-    //   setChatInfo(response.data.chatInfo);
-    //   setMessages(response.data.messages);
-    //   setIsLoading(false);
-    // } catch (error) {
-    //   console.error("채팅 내역을 불러오지 못했습니다.", error);
-    // }
+    try {
+      const response = await api.get(`/api/chats/${chatId}`);
 
-    // Mock 데이터
-    setTimeout(() => {
-      setChatInfo({
-        itemName: "아이폰 15 Pro",
-        itemImage: "https://picsum.photos/60/60?random=1",
-        otherUserName: "김철수",
-      });
-
-      const mockMessages: Message[] = [
-        {
-          id: "msg-1",
-          senderId: "other-user",
-          senderName: "김철수",
-          content: "안녕하세요! 분실물에 대해 문의드립니다.",
-          timestamp: "2026-03-27 10:30",
-          isMe: false,
-        },
-        {
-          id: "msg-2",
-          senderId: currentUserId,
-          senderName: "나",
-          content: "네, 무엇이 궁금하신가요?",
-          timestamp: "2026-03-27 10:32",
-          isMe: true,
-        },
-        {
-          id: "msg-3",
-          senderId: "other-user",
-          senderName: "김철수",
-          content: "혹시 케이스 색상이 어떻게 되나요?",
-          timestamp: "2026-03-27 10:35",
-          isMe: false,
-        },
-        {
-          id: "msg-4",
-          senderId: currentUserId,
-          senderName: "나",
-          content: "검은색 케이스입니다.",
-          timestamp: "2026-03-27 10:36",
-          isMe: true,
-        },
-        {
-          id: "msg-5",
-          senderId: currentUserId,
-          senderName: "나",
-          content: "사진 보내드릴게요.",
-          timestamp: "2026-03-27 10:36",
-          isMe: true,
-        },
-        {
-          id: "msg-6",
-          senderId: currentUserId,
-          senderName: "나",
-          content: "",
-          imageUrl: "https://picsum.photos/300/200?random=10",
-          timestamp: "2026-03-27 10:37",
-          isMe: true,
-        },
-        {
-          id: "msg-7",
-          senderId: "other-user",
-          senderName: "김철수",
-          content: "확인했습니다. 감사합니다!",
-          timestamp: "2026-03-27 10:40",
-          isMe: false,
-        },
-      ];
-
-      setMessages(mockMessages);
+      setChatInfo(response.data.chatInfo);
+      const loadedMessages = response.data.messages.map((msg: any) => ({
+        ...msg,
+        isMe: String(msg.senderId) === String(currentUserId),
+           timestamp: new Date(msg.timestamp).toLocaleString("ko-KR", {
+           month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"
+        })
+      }));
+      setMessages(loadedMessages);
+    } catch (error) {
+      console.error("채팅 내역을 불러오지 못했습니다.", error);
+    } finally {
       setIsLoading(false);
-    }, 500);
+    }
+  };
+
+  // 🌟 웹소켓 연결 및 구독 로직
+  const connectWebSocket = () => {
+    // 주의: 백엔드 주소에 맞게 ws://localhost:8080 등으로 변경이 필요할 수 있습니다.
+    // 만약 프록시나 환경변수를 사용한다면 그에 맞게 설정해주세요.
+    const socketUrl = import.meta.env.VITE_API_BASE_URL
+      ? import.meta.env.VITE_API_BASE_URL.replace("http", "ws") + "/ws-stomp"
+      : "ws://localhost:8080/ws-stomp";
+
+    const client = new Client({
+      brokerURL: socketUrl,
+      connectHeaders: {
+        Authorization: `Bearer ${token}`, // 백엔드 StompHandler에서 검증할 토큰
+      },
+      debug: (str) => {
+        console.log("STOMP Debug:", str);
+      },
+      reconnectDelay: 5000,
+      onConnect: () => {
+        console.log("웹소켓 연결 성공!");
+        // 🌟 내 채팅방 구독
+        client.subscribe(`/sub/chats/${chatId}`, (message) => {
+          const receivedMsg = JSON.parse(message.body);
+
+          // 새로 수신된 메시지를 UI 규격에 맞게 변환
+          const newMsg: Message = {
+            id: receivedMsg.id,
+            senderId: receivedMsg.senderId,
+            senderName: receivedMsg.senderName,
+            content: receivedMsg.content,
+            imageUrl: receivedMsg.imageUrl,
+            timestamp: new Date(receivedMsg.timestamp).toLocaleString("ko-KR", {
+              month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"
+            }),
+            isMe: String(receivedMsg.senderId) === String(currentUserId),
+          };
+
+          // 기존 메시지 목록에 추가
+          setMessages((prev) => [...prev, newMsg]);
+        });
+      },
+      onStompError: (frame) => {
+        console.error("STOMP 에러 발생:", frame.headers["message"]);
+      },
+    });
+
+    client.activate();
+    stompClient.current = client;
   };
 
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newMessage.trim()) return;
 
-    const message: Message = {
-      id: `msg-${Date.now()}`,
-      senderId: currentUserId,
-      senderName: "나",
-      content: newMessage,
-      timestamp: new Date().toLocaleString("ko-KR"),
-      isMe: true,
-    };
+    const messageText = newMessage;
+    setNewMessage(""); // 입력창 즉시 초기화
 
-    // TODO: 실제 백엔드 API 호출
-    // try {
-    //   await api.post(`/api/chats/${chatId}/messages`, { content: newMessage });
-    // } catch (error) {
-    //   console.error("메시지 전송 실패", error);
-    //   alert("메시지를 전송하지 못했습니다.");
-    //   return; // 실패 시 로컬 상태 업데이트 방지
-    // }
-
-    setMessages((prev) => [...prev, message]);
-    setNewMessage("");
+    try {
+      // API 호출만 하면 백엔드에서 DB 저장 후 WebSocket으로 뿌려줍니다.
+      await api.post(`/api/chats/${chatId}/messages`, {
+        content: messageText,
+        imageUrl: null
+      });
+      // 🌟 웹소켓이 받아서 setMessages를 해주므로 여기서 수동 추가 로직은 삭제합니다!
+    } catch (error) {
+      console.error("메시지 전송 실패", error);
+      alert("메시지를 전송하지 못했습니다.");
+    }
   };
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    // TODO: 실제 이미지 업로드
-    // 🌟 S3 연동 이미지 업로드 로직 (Axios + Presigned URL 방식)
-    // try {
-    //   // 1. S3 Presigned URL 요청 (단일 파일)
-    //   // imageType은 백엔드의 S3 관련 Enum 설정에 맞게 변경하세요 (예: "CHAT_IMAGE")
-    //   const presignedResponse = await api.post('/api/presigned-url', {
-    //     filename: file.name,
-    //     imageType: "CHAT_IMAGE"
-    //   });
-    //
-    //   // S3Controller의 /api/presigned-url은 문자열(String)로 URL을 반환합니다.
-    //   const presignedUrl = presignedResponse.data;
-    //
-    //   // 2. S3에 이미지 파일 직접 업로드 (기본 axios 사용)
-    //   await axios.put(presignedUrl, file, {
-    //     headers: {
-    //       "Content-Type": file.type, // 파일의 실제 MIME 타입 지정
-    //     },
-    //   });
-    //
-    //   // 3. 업로드 완료된 S3 이미지의 순수 URL 추출 (? 이후의 서명 파라미터 제거)
-    //   const finalImageUrl = presignedUrl.split("?")[0];
-    //
-    //   // 4. 메시지 전송 API 호출 (이미지 URL 포함)
-    //   // await api.post(`/api/chats/${chatId}/messages`, {
-    //   //   content: "",
-    //   //   imageUrl: finalImageUrl
-    //   // });
-    //
-    // } catch (error) {
-    //   console.error("이미지 업로드 실패:", error);
-    //   alert("이미지 업로드에 실패했습니다.");
-    //   return; // 🌟 실패 시 아래 Mock 로직이 실행되지 않도록 방어
-    // }
+    try {
+      const presignedResponse = await api.post('/api/presigned-url', {
+        filename: file.name,
+        imageType: "CHAT_IMAGE"
+      });
 
-    // Mock: 미리보기 URL 생성
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      const imageMessage: Message = {
-        id: `msg-${Date.now()}`,
-        senderId: currentUserId,
-        senderName: "나",
+      const presignedUrl = presignedResponse.data;
+
+      await axios.put(presignedUrl, file, {
+        headers: {
+          "Content-Type": file.type,
+        },
+      });
+
+      const finalImageUrl = presignedUrl.split("?")[0];
+
+      // API 전송만 처리
+      await api.post(`/api/chats/${chatId}/messages`, {
         content: "",
-        imageUrl: reader.result as string,
-        timestamp: new Date().toLocaleString("ko-KR"),
-        isMe: true,
-      };
-
-      setMessages((prev) => [...prev, imageMessage]);
-    };
-    reader.readAsDataURL(file);
+        imageUrl: finalImageUrl
+      });
+      // 🌟 역시 수동 추가 로직 삭제
+    } catch (error) {
+      console.error("이미지 업로드 실패:", error);
+      alert("이미지 업로드에 실패했습니다.");
+    }
   };
 
   if (isLoading) {
@@ -224,10 +188,10 @@ export default function ChatPage() {
     );
   }
 
+  // 렌더링 영역(UI) 코드는 기존과 완벽하게 동일합니다
   return (
     <div className="size-full flex flex-col bg-gray-50">
-      {/* 헤더 */}
-      <div className="bg-white border-b px-4 py-3 flex items-center gap-3">
+      <div className="bg-white border-b px-4 py-3 flex items-center gap-3 shrink-0">
         <button
           onClick={() => navigate("/chats")}
           className="p-1 hover:bg-gray-100 rounded-full transition-colors"
@@ -236,18 +200,17 @@ export default function ChatPage() {
         </button>
 
         <img
-          src={chatInfo?.itemImage}
-          alt={chatInfo?.itemName}
+          src={chatInfo?.markerImage || "https://via.placeholder.com/40"}
+          alt={chatInfo?.markerName}
           className="w-10 h-10 rounded-lg object-cover"
         />
 
         <div className="flex-1">
-          <div className="font-medium">{chatInfo?.itemName}</div>
+          <div className="font-medium">{chatInfo?.markerName}</div>
           <div className="text-sm text-gray-600">{chatInfo?.otherUserName}</div>
         </div>
       </div>
 
-      {/* 메시지 목록 */}
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
         {messages.map((message) => (
           <div
@@ -276,7 +239,8 @@ export default function ChatPage() {
                   <img
                     src={message.imageUrl}
                     alt="Uploaded"
-                    className="rounded-lg max-w-full"
+                    className="rounded-lg max-w-full cursor-pointer"
+                    onClick={() => window.open(message.imageUrl, '_blank')}
                   />
                 ) : (
                   <p className="whitespace-pre-wrap break-words">
@@ -298,10 +262,9 @@ export default function ChatPage() {
         <div ref={messagesEndRef} />
       </div>
 
-      {/* 메시지 입력 */}
       <form
         onSubmit={handleSendMessage}
-        className="bg-white border-t px-4 py-3 flex items-center gap-2"
+        className="bg-white border-t px-4 py-3 flex items-center gap-2 shrink-0"
       >
         <label className="cursor-pointer p-2 hover:bg-gray-100 rounded-full transition-colors">
           <ImageIcon className="w-5 h-5 text-gray-600" />

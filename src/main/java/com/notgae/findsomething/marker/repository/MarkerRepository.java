@@ -1,4 +1,4 @@
-package com.notgae.findsomething.marker;
+package com.notgae.findsomething.marker.repository;
 
 import com.notgae.findsomething.baseEntity.BaseMapEntity;
 import org.locationtech.jts.geom.Polygon;
@@ -8,10 +8,11 @@ import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 
-// 🌟 UserMarker가 아닌 BaseMapEntity를 대상으로 변경합니다.
 public interface MarkerRepository extends JpaRepository<BaseMapEntity, Long> {
 
-    // Hibernate Spatial의 within 함수 사용
-    @Query("SELECT m FROM BaseMapEntity m WHERE within(m.location, :area) = true")
-    List<BaseMapEntity> findMarkersWithinScreen(@Param("area") Polygon area);
+    @Query("SELECT b FROM BaseMapEntity b WHERE within(b.location, :area) = true " +
+            "AND (TYPE(b) <> UserMarker OR TREAT(b AS UserMarker).isDeleted = false)")
+    List<BaseMapEntity> findMarkersWithinArea(@Param("area") Polygon area);
+
+
 }

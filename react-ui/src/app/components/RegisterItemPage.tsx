@@ -121,7 +121,7 @@ export default function RegisterItemPage() {
       const presignedResponse = await api.post("/api/presigned-url/multiple", {
         files: filesPayload
       });
-      const presignedData: { filename: string; url: string }[] = await presignedResponse.json();
+      const presignedData: { filename: string; url: string }[] = presignedResponse.data;
       const uploadedImageUrls: string[] = [];
 
       // 2. S3 이미지 업로드
