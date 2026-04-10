@@ -54,14 +54,12 @@ public class MemberService {
     @Transactional
     public void updatePassword(MemberPasswordUpdateRequestDto dto, Long memberId) {
         Member member = memberRepository.findById(memberId)
-                .orElseThrow(() -> new IllegalArgumentException("잘못된 값입니다."));
+                .orElseThrow(() -> new IllegalArgumentException("잘못된 유저값입니다."));
 
-        String hashedCurrentPassword = passwordEncoder.encode(dto.getCurrentPassword());
-
-        if(hashedCurrentPassword.equals(member.getPassword())) {
+        if (passwordEncoder.matches(dto.getCurrentPassword(), member.getPassword())) {
             member.updatePassword(passwordEncoder.encode(dto.getNewPassword()));
         } else {
-            throw new IllegalArgumentException("잘못된 값입니다.");
+            throw new IllegalArgumentException("잘못된 비밀번호입니다.");
         }
     }
 
