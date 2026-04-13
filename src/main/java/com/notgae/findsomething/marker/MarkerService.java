@@ -5,16 +5,24 @@ import com.notgae.findsomething.external.policeExternal.dtos.PoliceItemDto;
 import com.notgae.findsomething.external.policeExternal.services.PoliceStationQueryService;
 import com.notgae.findsomething.kakaoExternal.KakaoGeoService;
 import com.notgae.findsomething.marker.dtos.*;
+import com.notgae.findsomething.marker.entity.PoliceLostItem;
 import com.notgae.findsomething.marker.entity.PoliceStationMarker;
 
 import com.notgae.findsomething.marker.entity.UserMarker;
 import com.notgae.findsomething.marker.enums.UserMarkerStatus;
 import com.notgae.findsomething.marker.repository.MarkerRepository;
+import com.notgae.findsomething.marker.repository.PoliceLostItemRepository;
 import com.notgae.findsomething.marker.repository.UserMarkerRepository;
 import com.notgae.findsomething.member.Member;
 import com.notgae.findsomething.member.MemberRepository;
 import lombok.RequiredArgsConstructor;
 import org.locationtech.jts.geom.*;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,6 +39,7 @@ public class MarkerService {
     private final MarkerRepository markerRepository;
     private final UserMarkerRepository userMarkerRepository;
     private final MemberRepository memberRepository;
+    private final PoliceLostItemRepository policeLostItemRepository;
     private final KakaoGeoService kakaoGeoService;
     private final PoliceStationQueryService policeStationQueryService;
 
@@ -52,9 +61,9 @@ public class MarkerService {
                 .collect(Collectors.toList());
     }
 
+    @Cacheable(value = "policeItems", key = "#markerId + '-' + #page")
     public List<PoliceItemResponse> getPoliceItems(Long markerId, int page, int size) {
 
-        // 1. markerId가 DB에 존재하는 경찰서 마커인지 확인 (경찰서 고유 ID 확보)
         BaseMapEntity entity = markerRepository.findById(markerId)
                 .orElseThrow(() -> new IllegalArgumentException("해당 마커를 찾을 수 없습니다."));
 
@@ -62,24 +71,31 @@ public class MarkerService {
             throw new IllegalArgumentException("해당 마커는 경찰서가 아닙니다.");
         }
 
-        // 2. external 패키지의 서비스를 호출하여 경찰청 데이터(PoliceItemDto)를 가져옴
-        // (참고: PoliceStationController에 있던 page, size 파라미터를 하드코딩하거나 추가로 받을 수 있습니다)
-        List<PoliceItemDto> externalItems = policeStationQueryService.getPoliceStationItems(policeStation.getId(), page, size);
+        // 1. Spring Data JPA의 Pageable 객체 생성 (프론트는 보통 1페이지부터 시작하므로 -1 처리)
+        int pageNumber = Math.max(page - 1, 0);
+        Pageable pageable = PageRequest.of(pageNumber, size, Sort.by("fdYmd").descending());
 
-        // 3. 내부용 DTO(PoliceItemDto)를 프론트엔드 응답용 DTO(PoliceItemResponse)로 맵핑
-        return externalItems.stream()
-                .map(dto -> PoliceItemResponse.builder()
-                        .id(dto.getAtcId().toString())
-                        .name(dto.getPrdtNm())
-                        .description(dto.getFdSbjt())
-                        .category(dto.getCategoryName())
-                        .images(dto.getFdFilePathImg() != null ? List.of(dto.getFdFilePathImg()) : Collections.emptyList())
-                        .lostDate(dto.getFdYmd() != null ? dto.getFdYmd().toString() : null)
+        // 2. DB에서 경찰서 ID를 조건으로 데이터 조회
+        Page<PoliceLostItem> items = policeLostItemRepository.findByPoliceStationId(policeStation.getId(), pageable);
+
+        // 3. 엔티티를 프론트엔드 응답용 DTO로 변환
+        return items.stream()
+                .map(item -> PoliceItemResponse.builder()
+                        .id(item.getAtcId())
+                        .name(item.getPrdtNm())
+                        .description(item.getFdSbjt())
+                        .category(item.getCategoryName())
+                        // 이미지가 있으면 리스트로 만들고, 없으면 빈 리스트
+                        .images(item.getFdFilePathImg() != null && !item.getFdFilePathImg().isEmpty()
+                                ? List.of(item.getFdFilePathImg())
+                                : Collections.emptyList())
+                        .lostDate(item.getFdYmd())
                         .location(policeStation.getName())
                         .build())
                 .collect(Collectors.toList());
     }
 
+    @CacheEvict(value = "myMarkers", key = "#userId")
     @Transactional
     public LostItemResponseDto createLostItem(LostItemRequestDto request, Long userId) {
         Member member = memberRepository.findById(userId).orElseThrow(() -> new IllegalArgumentException("유저를 찾을 수 없습니다."));
@@ -125,6 +141,7 @@ public class MarkerService {
                 .build();
     }
 
+    @Cacheable(value = "myMarkers", key = "#memberId")
     @Transactional(readOnly = true)
     public List<MyMarkerResponse> getUserMarkersById(Long memberId) {
         List<UserMarker> markers = userMarkerRepository.findByUserId(memberId);
@@ -134,6 +151,7 @@ public class MarkerService {
                 .collect(Collectors.toList());
     }
 
+    @CacheEvict(value = "myMarkers", key = "#memberId")
     @Transactional
     public void deleteUserMarker(Long memberId, Long markerId) {
         UserMarker marker = userMarkerRepository.findById(markerId)
@@ -144,6 +162,7 @@ public class MarkerService {
         }
     }
 
+    @CacheEvict(value = "myMarkers", key = "#memberId")
     @Transactional
     public void changeMarkerStatus(Long memberId, Long markerId, UserMarkerStatus status) {
         UserMarker marker = userMarkerRepository.findById(markerId)

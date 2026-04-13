@@ -18,12 +18,13 @@ import java.util.concurrent.ConcurrentHashMap;
 @Component
 public class GlobalRateLimitFilter extends OncePerRequestFilter {
 
-    private final Map<String, Bucket> loginCache = new ConcurrentHashMap<>();
-    private final Map<String, Bucket> searchCache = new ConcurrentHashMap<>(); // 검색용 버킷
-    private final Map<String, Bucket> paymentCache = new ConcurrentHashMap<>(); // 결제용 버킷
+    // IP별 버킷을 저장할 캐시맵
+    private final Map<String, Bucket> authCache = new ConcurrentHashMap<>();
+    private final Map<String, Bucket> mapCache = new ConcurrentHashMap<>();
+    private final Map<String, Bucket> externalApiCache = new ConcurrentHashMap<>();
 
-    // 1. 로그인 제어: 1초에 2번 허용
-    private Bucket createLoginBucket() {
+    // 1. 인증(로그인/회원가입) 제어: 1초에 2번 허용 (무차별 대입 방어)
+    private Bucket createAuthBucket() {
         Bandwidth limit = Bandwidth.builder()
                 .capacity(2)
                 .refillGreedy(2, Duration.ofSeconds(1))
@@ -31,52 +32,57 @@ public class GlobalRateLimitFilter extends OncePerRequestFilter {
         return Bucket.builder().addLimit(limit).build();
     }
 
-    // 2. 검색 제어: 1초에 5번 허용 (유저의 자연스러운 타이핑/클릭 감안)
-    private Bucket createSearchBucket() {
+    // 2. 지도 마커 조회 제어: 1초에 10번 허용 (유저가 지도를 빠르게 드래그하는 상황 감안)
+    private Bucket createMapBucket() {
         Bandwidth limit = Bandwidth.builder()
-                .capacity(5)
-                .refillGreedy(5, Duration.ofSeconds(1))
+                .capacity(10)
+                .refillGreedy(10, Duration.ofSeconds(1))
                 .build();
         return Bucket.builder().addLimit(limit).build();
     }
 
-    // 3. 결제 제어: 1초에 1번 허용 (결제 버튼 연타, PG사 API 어뷰징 방지)
-    private Bucket createPaymentBucket() {
+    // 3. 경찰청 외부 API 제어: 1초에 3번 허용 (경찰청 서버로부터 차단당하는 것 방지)
+    private Bucket createExternalApiBucket() {
         Bandwidth limit = Bandwidth.builder()
-                .capacity(1)
-                .refillGreedy(1, Duration.ofSeconds(1))
+                .capacity(3)
+                .refillGreedy(3, Duration.ofSeconds(1))
                 .build();
         return Bucket.builder().addLimit(limit).build();
     }
+
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
 
         String uri = request.getRequestURI();
-        String method = request.getMethod();
         String ip = getClientIP(request);
 
-        // --- 1. 로그인 속도 제한 ---
-        boolean isFormLogin = uri.equals("/login") && method.equalsIgnoreCase("POST");
-        boolean isOAuthLogin = uri.startsWith("/oauth2/authorization/") && method.equalsIgnoreCase("GET");
-        if (isFormLogin || isOAuthLogin) {
-            Bucket bucket = loginCache.computeIfAbsent(ip, k -> createLoginBucket());
+        // --- 1. 인증 속도 제한 ---
+        if (uri.startsWith("/api/auth/")) {
+            Bucket bucket = authCache.computeIfAbsent(ip, k -> createAuthBucket());
             if (!bucket.tryConsume(1)) {
-                sendErrorResponse(response, "로그인 시도가 너무 많습니다. 잠시 후 다시 시도해주세요.");
+                sendErrorResponse(response, "인증 요청이 너무 많습니다. 잠시 후 다시 시도해주세요.");
                 return;
             }
         }
 
-        // --- 2. 검색 쿼리 속도 제한 (DB 보호) ---
-        // 상품 검색("/search"), 게시물 검색("/post/list"), 상품 목록 검색("/products/list")에 keyword 파라미터가 있는 경우
-        boolean isSearch = (uri.equals("/search") || uri.equals("/post/list") || uri.equals("/products/list"))
-                && request.getParameter("keyword") != null;
-
-        if (isSearch) {
-            Bucket bucket = searchCache.computeIfAbsent(ip, k -> createSearchBucket());
+        // --- 2. 지도 영역 마커 조회 속도 제한 (DB ST_Within 쿼리 보호) ---
+        if (uri.equals("/api/markers") && request.getMethod().equalsIgnoreCase("GET")) {
+            Bucket bucket = mapCache.computeIfAbsent(ip, k -> createMapBucket());
             if (!bucket.tryConsume(1)) {
-                sendErrorResponse(response, "검색 요청이 너무 많습니다. 잠시 후 다시 시도해주세요.");
+                sendErrorResponse(response, "지도 이동이 너무 빠릅니다. 잠시 후 다시 시도해주세요.");
+                return;
+            }
+        }
+
+        // --- 3. 경찰청 외부 데이터 조회 속도 제한 ---
+        // 예: /api/markers/{markerId}/police-items 같은 URL을 쓴다고 가정
+        // /police/{markerId}/items
+        if (uri.contains("/police") && uri.contains("/items")) {
+            Bucket bucket = externalApiCache.computeIfAbsent(ip, k -> createExternalApiBucket());
+            if (!bucket.tryConsume(1)) {
+                sendErrorResponse(response, "경찰청 데이터 조회 요청이 너무 많습니다. 천천히 클릭해주세요.");
                 return;
             }
         }
@@ -85,7 +91,7 @@ public class GlobalRateLimitFilter extends OncePerRequestFilter {
     }
 
     private void sendErrorResponse(HttpServletResponse response, String message) throws IOException {
-        response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
+        response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value()); // 429 에러 코드
         response.setContentType("text/plain;charset=UTF-8");
         response.getWriter().write(message);
     }

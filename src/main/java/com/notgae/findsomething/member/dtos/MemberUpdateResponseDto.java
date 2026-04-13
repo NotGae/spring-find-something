@@ -17,4 +17,5 @@ public class MemberUpdateResponseDto {
     private Long id;
     private String displayName;
     private String profileImage;
+    private String token;
 }

@@ -1,5 +1,6 @@
 package com.notgae.findsomething.member.service;
 
+import com.notgae.findsomething.auth.jwt.JwtProvider;
 import com.notgae.findsomething.exceptions.ResourceNotFoundException;
 import com.notgae.findsomething.member.Member;
 import com.notgae.findsomething.member.MemberRepository;
@@ -7,14 +8,20 @@ import com.notgae.findsomething.member.dtos.*;
 import com.notgae.findsomething.member.exceptions.DuplicateMemberException;
 import com.notgae.findsomething.role.Role;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Collections;
 
 @Service
 @RequiredArgsConstructor
 public class MemberService {
     private final MemberRepository memberRepository;
+    private final JwtProvider jwtProvider;
     private final PasswordEncoder passwordEncoder;
 
     @Transactional
@@ -98,11 +105,29 @@ public class MemberService {
         if (dto.getProfileImage() != null && !dto.getProfileImage().isBlank()) {
             member.updatePicture(dto.getProfileImage());
         }
+        MemberDetails updatedUserDetails = MemberDetails.builder()
+                .id(member.getId())
+                .username(member.getUsername())
+                .email(member.getEmail())
+                .displayName(member.getDisplayName()) // 방금 바뀐 새 닉네임!
+                .provider(member.getProvider())
+                .picture(member.getPicture())         // 방금 바뀐 새 프사!
+                .password("") // 비밀번호는 토큰에 안 들어가므로 빈 값
+                .role(member.getRole().name())
+                .enabled(member.isEnabled())
+                .build();
+
+        Authentication newAuth = new UsernamePasswordAuthenticationToken(
+                updatedUserDetails, "",
+                Collections.singletonList(new SimpleGrantedAuthority(member.getRole().name()))
+        );
+        String newToken = jwtProvider.createAccessToken(newAuth);
 
         MemberUpdateResponseDto responseDto = MemberUpdateResponseDto.builder()
                 .id(memberId)
                 .displayName(dto.getDisplayName())
                 .profileImage(dto.getProfileImage())
+                .token(newToken)
                 .build();
 
         return responseDto;

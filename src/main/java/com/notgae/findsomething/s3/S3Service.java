@@ -99,6 +99,7 @@ public class S3Service {
         String uuid = UUID.randomUUID().toString();
         return switch (imageType) {
             case ITEM_REGISTER_IMAGE -> "register/" + uuid + "." + ext;
+            case PROFILE_IMAGE -> "profile/" + uuid + "." + ext;
             case CHAT_IMAGE -> "chat/" + uuid + "." + ext;
         };
 
