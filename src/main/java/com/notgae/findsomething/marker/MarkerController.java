@@ -2,6 +2,8 @@ package com.notgae.findsomething.marker;
 
 import com.notgae.findsomething.marker.dtos.*;
 import com.notgae.findsomething.marker.enums.UserMarkerStatus;
+import com.notgae.findsomething.marker.service.MarkerCommandService;
+import com.notgae.findsomething.marker.service.MarkerQueryService;
 import com.notgae.findsomething.member.dtos.MemberDetails;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -17,7 +19,8 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class MarkerController {
 
-    private final MarkerService markerService;
+    private final MarkerCommandService markerCommandService;
+    private final MarkerQueryService markerQueryService;
 
     // 1. 영역 내 마커 목록 조회 (지도 이동 시)
     @GetMapping
@@ -27,7 +30,7 @@ public class MarkerController {
             @RequestParam("neLat") double neLat,
             @RequestParam("neLng") double neLng
     ) {
-        List<MarkerResponse> markers = markerService.getMarkersWithinBounds(swLat, swLng, neLat, neLng);
+        List<MarkerResponse> markers = markerQueryService.getMarkersWithinBounds(swLat, swLng, neLat, neLng);
         // 프론트엔드 명세서 구조 { "markers": [...] } 에 맞게 Map으로 감싸서 리턴
         return ResponseEntity.ok(Map.of("markers", markers));
     }
@@ -39,7 +42,7 @@ public class MarkerController {
             @RequestParam(defaultValue = "10") int size,
             @PathVariable("markerId") Long markerId
     ) {
-        List<PoliceItemResponse> items = markerService.getPoliceItems(markerId , page, size);
+        List<PoliceItemResponse> items = markerQueryService.getPoliceItems(markerId , page, size);
         // 프론트엔드 명세서 구조 { "items": [...] } 에 맞게 리턴
         return ResponseEntity.ok(Map.of("items", items));
     }
@@ -51,7 +54,7 @@ public class MarkerController {
             @AuthenticationPrincipal MemberDetails auth) {
 
         // 1. 서비스로 로직 위임 (유저 ID와 요청 데이터 전달)
-        LostItemResponseDto response = markerService.createLostItem(request, auth.getId());
+        LostItemResponseDto response = markerCommandService.createLostItem(request, auth.getId());
 
         // 2. 등록 완료된 데이터 반환
         return ResponseEntity.ok(response);
@@ -60,14 +63,14 @@ public class MarkerController {
     @GetMapping("/me")
     @PreAuthorize("isAuthenticated()")
     public ResponseEntity<Map<String, List<MyMarkerResponse>>> getMyMarkers(@AuthenticationPrincipal MemberDetails auth) {
-        List<MyMarkerResponse> myMarkers = markerService.getUserMarkersById(auth.getId());
+        List<MyMarkerResponse> myMarkers = markerQueryService.getUserMarkersById(auth.getId());
         return ResponseEntity.ok(Map.of("markers", myMarkers));
     }
     @DeleteMapping("/{markerId}")
     @PreAuthorize("isAuthenticated()")
     public ResponseEntity<Void> deleteUserMarker(@AuthenticationPrincipal MemberDetails auth,
                                  @PathVariable("markerId") Long markerId) {
-        markerService.deleteUserMarker(auth.getId(), markerId);
+        markerCommandService.deleteUserMarker(auth.getId(), markerId);
 
         return ResponseEntity.ok().build();
     }
@@ -81,7 +84,7 @@ public class MarkerController {
     ) {
         UserMarkerStatus validStatus = UserMarkerStatus.fromString(request.status());
 
-        markerService.changeMarkerStatus(auth.getId(), markerId, validStatus);
+        markerCommandService.changeMarkerStatus(auth.getId(), markerId, validStatus);
 
         return ResponseEntity.ok().build();
     }

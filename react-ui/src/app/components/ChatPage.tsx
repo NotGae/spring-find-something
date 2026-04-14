@@ -3,7 +3,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import { ArrowLeft, Send, Image as ImageIcon } from "lucide-react";
 import api from "../utils/axiosInstance";
 import axios from "axios";
-import { Client } from "@stomp/stompjs"; // 🌟 STOMP 클라이언트 임포트
+import { Client } from "@stomp/stompjs";
 
 interface Message {
   id: string;
@@ -30,20 +30,29 @@ export default function ChatPage() {
   const [isLoading, setIsLoading] = useState(true);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const stompClient = useRef<Client | null>(null); // 🌟 웹소켓 클라이언트 객체를 담을 Ref
+  const stompClient = useRef<Client | null>(null);
 
   const userString = localStorage.getItem("user");
   const currentUser = userString ? JSON.parse(userString) : null;
   const currentUserId = currentUser?.id;
-  const token = localStorage.getItem("token"); // 🌟 헤더에 실어보낼 토큰
+  const token = localStorage.getItem("token");
+
+  // 🌟 새롭게 추가된 함수: 백엔드에 읽음 처리(카운트 0 초기화) 요청
+  const markAsRead = async () => {
+    try {
+      await api.patch(`/api/chats/${chatId}/read`);
+    } catch (error) {
+      console.error("메시지 읽음 처리 실패", error);
+    }
+  };
 
   useEffect(() => {
     if (chatId && chatId !== "undefined") {
       loadChatData();
       connectWebSocket();
+      markAsRead(); // 🌟 채팅방에 진입하자마자 기존 안 읽은 카운트 초기화
     }
 
-    // 🌟 컴포넌트 언마운트(채팅방 나가기) 시 웹소켓 연결 해제
     return () => {
       if (stompClient.current) {
         stompClient.current.deactivate();
@@ -79,10 +88,7 @@ export default function ChatPage() {
     }
   };
 
-  // 🌟 웹소켓 연결 및 구독 로직
   const connectWebSocket = () => {
-    // 주의: 백엔드 주소에 맞게 ws://localhost:8080 등으로 변경이 필요할 수 있습니다.
-    // 만약 프록시나 환경변수를 사용한다면 그에 맞게 설정해주세요.
     const socketUrl = import.meta.env.VITE_API_BASE_URL
       ? import.meta.env.VITE_API_BASE_URL.replace("http", "ws") + "/ws-stomp"
       : "ws://localhost:8080/ws-stomp";
@@ -90,7 +96,7 @@ export default function ChatPage() {
     const client = new Client({
       brokerURL: socketUrl,
       connectHeaders: {
-        Authorization: `Bearer ${token}`, // 백엔드 StompHandler에서 검증할 토큰
+        Authorization: `Bearer ${token}`,
       },
       debug: (str) => {
         console.log("STOMP Debug:", str);
@@ -98,11 +104,9 @@ export default function ChatPage() {
       reconnectDelay: 5000,
       onConnect: () => {
         console.log("웹소켓 연결 성공!");
-        // 🌟 내 채팅방 구독
         client.subscribe(`/sub/chats/${chatId}`, (message) => {
           const receivedMsg = JSON.parse(message.body);
 
-          // 새로 수신된 메시지를 UI 규격에 맞게 변환
           const newMsg: Message = {
             id: receivedMsg.id,
             senderId: receivedMsg.senderId,
@@ -115,8 +119,12 @@ export default function ChatPage() {
             isMe: String(receivedMsg.senderId) === String(currentUserId),
           };
 
-          // 기존 메시지 목록에 추가
           setMessages((prev) => [...prev, newMsg]);
+
+          // 🌟 추가된 부분: 채팅방에 있는데 상대방이 보낸 새 메시지가 오면 즉시 카운트 초기화!
+          if (String(receivedMsg.senderId) !== String(currentUserId)) {
+            markAsRead();
+          }
         });
       },
       onStompError: (frame) => {
@@ -133,15 +141,13 @@ export default function ChatPage() {
     if (!newMessage.trim()) return;
 
     const messageText = newMessage;
-    setNewMessage(""); // 입력창 즉시 초기화
+    setNewMessage("");
 
     try {
-      // API 호출만 하면 백엔드에서 DB 저장 후 WebSocket으로 뿌려줍니다.
       await api.post(`/api/chats/${chatId}/messages`, {
         content: messageText,
         imageUrl: null
       });
-      // 🌟 웹소켓이 받아서 setMessages를 해주므로 여기서 수동 추가 로직은 삭제합니다!
     } catch (error) {
       console.error("메시지 전송 실패", error);
       alert("메시지를 전송하지 못했습니다.");
@@ -168,12 +174,10 @@ export default function ChatPage() {
 
       const finalImageUrl = presignedUrl.split("?")[0];
 
-      // API 전송만 처리
       await api.post(`/api/chats/${chatId}/messages`, {
         content: "",
         imageUrl: finalImageUrl
       });
-      // 🌟 역시 수동 추가 로직 삭제
     } catch (error) {
       console.error("이미지 업로드 실패:", error);
       alert("이미지 업로드에 실패했습니다.");
@@ -188,7 +192,6 @@ export default function ChatPage() {
     );
   }
 
-  // 렌더링 영역(UI) 코드는 기존과 완벽하게 동일합니다
   return (
     <div className="size-full flex flex-col bg-gray-50">
       <div className="bg-white border-b px-4 py-3 flex items-center gap-3 shrink-0">

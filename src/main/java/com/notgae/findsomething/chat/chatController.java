@@ -13,22 +13,23 @@ import java.util.List;
 @RequestMapping("/api/chats")
 @RequiredArgsConstructor
 public class chatController {
-    private final ChatService chatService;
+    private final ChatCommandService chatCommandService;
+    private final ChatQueryService chatQueryService;
 
     @PostMapping
     public ResponseEntity<String> createChatRoom(@RequestBody ChatRoomRequest request, @AuthenticationPrincipal MemberDetails member) {
-        return ResponseEntity.ok(chatService.createChatRoom(request, member.getId()));
+        return ResponseEntity.ok(chatCommandService.createChatRoom(request, member.getId()));
     }
 
     @GetMapping("/{chatRoomId}")
     public ResponseEntity<ChatDetailResponse> getChatDetail(@PathVariable String chatRoomId,
                                                             @AuthenticationPrincipal MemberDetails member) {
-        return ResponseEntity.ok(chatService.getChatDetail(chatRoomId, member.getId()));
+        return ResponseEntity.ok(chatQueryService.getChatDetail(chatRoomId, member.getId()));
     }
 
     @GetMapping
     public ResponseEntity<List<ChatRoomResponse>> getMyChatRooms(@AuthenticationPrincipal MemberDetails member) {
-        return ResponseEntity.ok(chatService.getMyChatRooms(member.getId()));
+        return ResponseEntity.ok(chatQueryService.getMyChatRooms(member.getId()));
     }
 
     @PostMapping("/{chatRoomId}/messages")
@@ -37,7 +38,16 @@ public class chatController {
             @RequestBody ChatMessageRequest request,
             @AuthenticationPrincipal MemberDetails member) {
         // Long roomId, Long senderId, String content, String imageUrl
-        return ResponseEntity.ok(chatService.sendMessage(chatRoomId, member.getId(), request));
+        return ResponseEntity.ok(chatCommandService.sendMessage(chatRoomId, member.getId(), request));
+    }
+
+    @PatchMapping("/{chatRoomId}/read")
+    public ResponseEntity<Void> markAsRead(
+            @PathVariable String chatRoomId,
+            @AuthenticationPrincipal MemberDetails member) {
+
+        chatCommandService.resetUnreadCount(chatRoomId, member.getId());
+        return ResponseEntity.ok().build();
     }
 
 }

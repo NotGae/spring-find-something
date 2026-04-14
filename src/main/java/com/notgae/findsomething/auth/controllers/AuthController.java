@@ -5,7 +5,6 @@ import com.notgae.findsomething.auth.dtos.TokenRefreshRequest;
 import com.notgae.findsomething.auth.dtos.TokenResponse;
 import com.notgae.findsomething.auth.services.AuthService;
 import com.notgae.findsomething.member.dtos.RegisterForm;
-import com.notgae.findsomething.member.service.MemberService;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;

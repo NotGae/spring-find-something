@@ -87,9 +87,17 @@ export default function ProfilePage() {
       });
 
       // 4) UI 및 로컬 스토리지 업데이트
-      const updatedUser = { ...user, profileImage: updateResponse.data.profileImage };
+      const updatedData = updateResponse.data;
+      const updatedUser = { ...user, profileImage: updatedData.profileImage };
+
       setUser(updatedUser);
       localStorage.setItem("user", JSON.stringify(updatedUser));
+
+      // 🌟 핵심: 새로 발급된 토큰을 로컬 스토리지에 덮어쓰기!
+      if (updatedData.token) {
+        localStorage.setItem("token", updatedData.token);
+      }
+
       alert("프로필 이미지가 변경되었습니다.");
 
     } catch (error) {
@@ -109,9 +117,17 @@ export default function ProfilePage() {
         displayName: nicknameInput // MemberUpdateRequestDto 필드명 일치
       });
 
-      const updatedUser = { ...user, displayName: response.data.displayName };
+      const updatedData = response.data;
+      const updatedUser = { ...user, displayName: updatedData.displayName };
+
       setUser(updatedUser);
       localStorage.setItem("user", JSON.stringify(updatedUser));
+
+      // 🌟 핵심: 새로 발급된 토큰을 로컬 스토리지에 덮어쓰기!
+      if (updatedData.token) {
+        localStorage.setItem("token", updatedData.token);
+      }
+
       alert("닉네임이 성공적으로 변경되었습니다.");
     } catch (error: any) {
       console.error("닉네임 변경 실패:", error);

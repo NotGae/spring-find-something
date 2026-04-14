@@ -1,379 +1,254 @@
-import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
-import { User, Lock, MapPin, Camera, Trash2, CheckCircle } from "lucide-react";
+import React, { useState, useEffect } from "react";
+import { Map, MapMarker, MarkerClusterer, useKakaoLoader, CustomOverlayMap } from "react-kakao-maps-sdk";
+import { AnimatePresence } from "motion/react";
+import MarkerPopup from "./MarkerPopup";
 import api from "../utils/axiosInstance";
-import axios from "axios";
 
-interface MyItem {
+// ==========================================
+// 1. 타입 정의
+// ==========================================
+interface LostItem {
   id: string;
   name: string;
+  description: string;
   category: string;
+  images: string[];
   lostDate: string;
   location: string;
-  images: string[];
-  status: string;
+  userId?: string;
+  displayName?: string;
 }
 
-export default function ProfilePage() {
-  const navigate = useNavigate();
+interface MarkerData {
+  id: string;
+  position: { lat: number; lng: number };
+  name: string;
+  type: "police" | "user";
+  category?: string;
+  items?: LostItem[];     // 경찰서 마커 클릭 시 채워질 리스트
+  itemInfo?: LostItem;    // 유저 마커의 단일 상세 정보
+}
+
+const CATEGORIES = ["지갑", "핸드폰", "가방", "귀중품", "기타"];
+
+// ==========================================
+// 2. 메인 컴포넌트
+// ==========================================
+export default function MapPage() {
+  // 카카오맵 스크립트 로더
+  const [loading, error] = useKakaoLoader({
+    appkey: import.meta.env.VITE_KAKAO_DEFAULT_JS_KEY,
+    libraries: ["clusterer", "services"],
+  });
 
   // 상태 관리
-  const [user, setUser] = useState<any>(null);
-  const [nicknameInput, setNicknameInput] = useState("");
-  const [activeTab, setActiveTab] = useState<"profile" | "myItems" | "security">("profile");
+  const [mapInstance, setMapInstance] = useState<kakao.maps.Map | null>(null);
+  const [mapCenter, setMapCenter] = useState({ lat: 37.5665, lng: 126.978 }); // 기본값: 서울시청
+  const [markers, setMarkers] = useState<MarkerData[]>([]);
+  const [selectedMarker, setSelectedMarker] = useState<MarkerData | null>(null);
+  const [selectedCategories, setSelectedCategories] = useState<string[]>(CATEGORIES);
 
-  const [myItems, setMyItems] = useState<MyItem[]>([]);
-  const [isLoadingItems, setIsLoadingItems] = useState(false);
+  const [isLoadingLocation, setIsLoadingLocation] = useState(true);
+  const [fetchingMarkerId, setFetchingMarkerId] = useState<string | null>(null);
 
-  // 비밀번호 변경 상태
-  const [currentPassword, setCurrentPassword] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [newPasswordConfirm, setNewPasswordConfirm] = useState("");
+  // 🌟 마우스 호버된 마커 ID를 저장하는 상태 추가
+  const [hoveredMarkerId, setHoveredMarkerId] = useState<string | null>(null);
 
+  // ------------------------------------------
+  // 초기 사용자 위치 가져오기
+  // ------------------------------------------
   useEffect(() => {
-    // 1. 로컬 스토리지에서 먼저 로드 (깜빡임 방지)
-    const userString = localStorage.getItem("user");
-    if (userString) {
-      const parsedUser = JSON.parse(userString);
-      setUser(parsedUser);
-      setNicknameInput(parsedUser.displayName || parsedUser.name); // 백엔드 DTO(displayName) 대응
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          setMapCenter({
+            lat: position.coords.latitude,
+            lng: position.coords.longitude,
+          });
+          setIsLoadingLocation(false);
+        },
+        (error) => {
+          console.log("위치 정보를 가져올 수 없습니다:", error.message);
+          setIsLoadingLocation(false);
+        },
+        { enableHighAccuracy: true, timeout: 5000, maximumAge: 0 }
+      );
+    } else {
+      setIsLoadingLocation(false);
     }
-
-    // 2. 백엔드에서 최신 유저 정보 조회
-    fetchUserProfile();
   }, []);
 
-  useEffect(() => {
-    if (activeTab === "myItems") fetchMyItems();
-  }, [activeTab]);
+  // ------------------------------------------
+  // 영역 내 마커 가져오기 (지도 이동 완료 시 호출)
+  // ------------------------------------------
+  const fetchMarkersInBounds = async (map: kakao.maps.Map) => {
+    const bounds = map.getBounds();
+    const sw = bounds.getSouthWest();
+    const ne = bounds.getNorthEast();
 
-  // ==========================================
-  // 👤 1. 내 정보 연동 (조회 / 수정)
-  // ==========================================
-  const fetchUserProfile = async () => {
     try {
-      const response = await api.get('/api/users/me');
-      setUser(response.data);
-      setNicknameInput(response.data.displayName);
-
-      // 최신 정보를 로컬 스토리지에도 동기화
-      localStorage.setItem("user", JSON.stringify(response.data));
+      const response = await api.get(`/api/markers`, {
+        params: {
+          swLat: sw.getLat(),
+          swLng: sw.getLng(),
+          neLat: ne.getLat(),
+          neLng: ne.getLng(),
+        }
+      });
+      setMarkers(response.data.markers);
     } catch (error) {
-      console.error("유저 정보를 불러오지 못했습니다.", error);
+      console.error("마커를 불러오는데 실패했습니다.", error);
     }
   };
 
-  const handleProfileImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  // ------------------------------------------
+  // 마커 클릭 핸들러
+  // ------------------------------------------
+  const handleMarkerClick = async (marker: MarkerData) => {
+    if (fetchingMarkerId) return; // 로딩 중 중복 클릭 방지
 
-    try {
-      // 1) S3 Presigned URL 요청
-      const presignedResponse = await api.post("/api/presigned-url", {
-        filename: file.name,
-        imageType: "PROFILE_IMAGE"
-      });
-      const presignedUrl = presignedResponse.data;
-
-      // 2) S3에 이미지 업로드
-      await axios.put(presignedUrl, file, {
-        headers: { "Content-Type": file.type },
-      });
-
-      // 3) 백엔드에 새 이미지 URL 반영 (MemberUpdateRequestDto)
-      const finalImageUrl = presignedUrl.split("?")[0];
-      const updateResponse = await api.put("/api/users/me", {
-        profileImage: finalImageUrl
-      });
-
-      // 4) UI 및 로컬 스토리지 업데이트
-      const updatedData = updateResponse.data;
-      const updatedUser = { ...user, profileImage: updatedData.profileImage };
-
-      setUser(updatedUser);
-      localStorage.setItem("user", JSON.stringify(updatedUser));
-
-      // 🌟 핵심: 새로 발급된 토큰을 로컬 스토리지에 덮어쓰기!
-      if (updatedData.token) {
-        localStorage.setItem("token", updatedData.token);
+    if (marker.type === "police" && (!marker.items || marker.items.length === 0)) {
+      try {
+        setFetchingMarkerId(marker.id);
+        // (참고: API 호출 로직이 MarkerPopup 내부로 이동했으므로 여기서는 팝업만 엽니다)
+        setSelectedMarker(marker);
+      } catch (error) {
+        console.error("경찰서 분실물 목록을 불러오지 못했습니다.", error);
+        alert("데이터를 불러오는데 실패했습니다. 잠시 후 다시 시도해주세요.");
+      } finally {
+        setFetchingMarkerId(null);
       }
-
-      alert("프로필 이미지가 변경되었습니다.");
-
-    } catch (error) {
-      console.error("프로필 이미지 변경 실패:", error);
-      alert("프로필 이미지 업로드에 실패했습니다.");
+    } else {
+      setSelectedMarker(marker);
     }
   };
 
-  const handleProfileUpdate = async () => {
-    if (!nicknameInput.trim()) {
-      alert("닉네임을 입력해주세요.");
-      return;
-    }
-
-    try {
-      const response = await api.put("/api/users/me", {
-        displayName: nicknameInput // MemberUpdateRequestDto 필드명 일치
-      });
-
-      const updatedData = response.data;
-      const updatedUser = { ...user, displayName: updatedData.displayName };
-
-      setUser(updatedUser);
-      localStorage.setItem("user", JSON.stringify(updatedUser));
-
-      // 🌟 핵심: 새로 발급된 토큰을 로컬 스토리지에 덮어쓰기!
-      if (updatedData.token) {
-        localStorage.setItem("token", updatedData.token);
-      }
-
-      alert("닉네임이 성공적으로 변경되었습니다.");
-    } catch (error: any) {
-      console.error("닉네임 변경 실패:", error);
-      alert(error.response?.data?.message || "닉네임 변경에 실패했습니다.");
-    }
-  };
-
-  // ==========================================
-  // 📍 2. 나의 분실물 연동
-  // ==========================================
-  const fetchMyItems = async () => {
-    setIsLoadingItems(true);
-    try {
-      const response = await api.get('/api/markers/me');
-      setMyItems(response.data.markers || []);
-    } catch (error) {
-      console.error("나의 분실물 목록을 불러오지 못했습니다.", error);
-    } finally {
-      setIsLoadingItems(false);
-    }
-  };
-
-  const handleResolveItem = async (markerId: string) => {
-    if (!window.confirm("물건을 찾으셨나요? '찾음 완료' 처리하시겠습니까?")) return;
-
-    try {
-      await api.patch(`/api/markers/${markerId}/status`, { status: "RESOLVED" });
-      alert("찾음 처리되었습니다. 축하합니다! 🎉");
-      fetchMyItems();
-    } catch (error: any) {
-      console.error("상태 변경 실패:", error);
-      alert(error.response?.data?.message || "상태 변경에 실패했습니다.");
-    }
-  };
-
-  const handleDeleteItem = async (markerId: string) => {
-    if (!window.confirm("정말로 이 분실물 마커를 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.")) return;
-
-    try {
-      await api.delete(`/api/markers/${markerId}`);
-      alert("삭제되었습니다.");
-      fetchMyItems();
-    } catch (error: any) {
-      console.error("삭제 실패:", error);
-      alert(error.response?.data?.message || "삭제에 실패했습니다.");
-    }
-  };
-
-  // ==========================================
-  // 🔒 3. 보안 및 계정 연동 (비밀번호 변경 / 탈퇴)
-  // ==========================================
-  const handlePasswordChange = async () => {
-    if (!currentPassword || !newPassword || !newPasswordConfirm) {
-      alert("모든 비밀번호 필드를 입력해주세요.");
-      return;
-    }
-    if (newPassword !== newPasswordConfirm) {
-      alert("새 비밀번호와 비밀번호 확인이 일치하지 않습니다.");
-      return;
-    }
-
-    try {
-      await api.put("/api/users/password", {
-        currentPassword,
-        newPassword
-      });
-      alert("비밀번호가 성공적으로 변경되었습니다.");
-      setCurrentPassword("");
-      setNewPassword("");
-      setNewPasswordConfirm("");
-    } catch (error: any) {
-      console.error("비밀번호 변경 실패:", error);
-      alert(error.response?.data?.message || "비밀번호 변경에 실패했습니다. 현재 비밀번호를 확인해주세요.");
-    }
-  };
-
-  const handleDeleteAccount = async () => {
-    const confirmDelete = window.confirm(
-      "정말로 탈퇴하시겠습니까? 모든 데이터가 삭제되며 이 작업은 되돌릴 수 없습니다."
+  // ------------------------------------------
+  // 카테고리 필터링
+  // ------------------------------------------
+  const toggleCategory = (category: string) => {
+    setSelectedCategories((prev) =>
+      prev.includes(category)
+        ? prev.filter((c) => c !== category)
+        : [...prev, category]
     );
-    if (!confirmDelete) return;
-
-    try {
-      await api.delete("/api/users/me");
-      alert("회원 탈퇴가 완료되었습니다. 이용해 주셔서 감사합니다.");
-
-      // 로그아웃 처리 (로컬 스토리지 비우기)
-      localStorage.removeItem("token");
-      localStorage.removeItem("user");
-      navigate("/login");
-    } catch (error: any) {
-      console.error("회원 탈퇴 실패:", error);
-      alert(error.response?.data?.message || "회원 탈퇴 처리에 실패했습니다.");
-    }
   };
 
+  const filteredMarkers = markers.filter((marker) => {
+    if (marker.type === "police") return true; // 경찰서 마커는 항상 표시
+    return marker.category && selectedCategories.includes(marker.category);
+  });
+
   // ==========================================
+  // 3. 렌더링 영역
+  // ==========================================
+  if (error) {
+    return (
+      <div className="size-full flex items-center justify-center bg-gray-50">
+        <p className="text-red-600">지도를 불러오는데 실패했습니다. API 키나 도메인 설정을 확인해주세요.</p>
+      </div>
+    );
+  }
 
-  if (!user) return <div className="p-8 text-center">로딩 중...</div>;
-
-  // 백엔드 provider 필드 (LOCAL, GOOGLE, KAKAO, NAVER 등) 확인
-  const isOAuthUser = user.provider && user.provider.toUpperCase() !== "LOCAL";
+  if (loading || isLoadingLocation) {
+    return (
+      <div className="size-full flex items-center justify-center bg-gray-50">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
+          <p className="text-gray-600">
+            {loading ? "지도를 불러오는 중..." : "현재 위치를 찾는 중..."}
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <div className="size-full overflow-y-auto bg-gray-50 flex flex-col items-center">
-      {/* 상단 탭 네비게이션 */}
-      <div className="w-full max-w-3xl bg-white border-b px-4 flex gap-6 pt-4 sticky top-0 z-10">
-        <button onClick={() => setActiveTab("profile")} className={`pb-3 font-medium transition-colors ${activeTab === "profile" ? "border-b-2 border-blue-600 text-blue-600" : "text-gray-500"}`}>내 정보</button>
-        <button onClick={() => setActiveTab("myItems")} className={`pb-3 font-medium transition-colors ${activeTab === "myItems" ? "border-b-2 border-blue-600 text-blue-600" : "text-gray-500"}`}>나의 분실물</button>
-        <button onClick={() => setActiveTab("security")} className={`pb-3 font-medium transition-colors ${activeTab === "security" ? "border-b-2 border-blue-600 text-blue-600" : "text-gray-500"}`}>보안</button>
+    <div className="size-full relative">
+      {/* 📍 카테고리 필터 UI */}
+      <div className="absolute top-4 left-4 z-10 bg-white rounded-lg shadow-lg p-3">
+        <div className="text-sm font-medium mb-2">카테고리 필터</div>
+        <div className="flex flex-col gap-2">
+          {CATEGORIES.map((category) => (
+            <label key={category} className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={selectedCategories.includes(category)}
+                onChange={() => toggleCategory(category)}
+                className="w-4 h-4 text-blue-600"
+              />
+              <span className="text-sm">{category}</span>
+            </label>
+          ))}
+        </div>
       </div>
 
-      <div className="w-full max-w-3xl p-6 space-y-6">
+      {/* 🗺️ 카카오맵 렌더링 */}
+      <Map
+        center={mapCenter}
+        style={{ width: "100%", height: "100%" }}
+        level={5}
+        onCreate={setMapInstance}
+        onIdle={(map) => fetchMarkersInBounds(map)}
+      >
+        <MarkerClusterer
+          averageCenter={true}
+          minLevel={8}
+          disableClickZoom={false}
+        >
+          {filteredMarkers.map((marker) => (
+            <React.Fragment key={marker.id}>
+              <MapMarker
+                position={marker.position}
+                image={{
+                  src: marker.type === 'police' ? '/images/police-star.png' : '/images/user-marker.png',
+                  size: { width: 32, height: 32 },
+                }}
+                onClick={() => handleMarkerClick(marker)}
+                // 🌟 마우스 호버 이벤트 추가
+                onMouseOver={() => setHoveredMarkerId(marker.id)}
+                onMouseOut={() => setHoveredMarkerId(null)}
+              />
 
-        {/* 1. 내 정보 탭 */}
-        {activeTab === "profile" && (
-          <div className="bg-white p-6 rounded-lg shadow space-y-6">
-            <h2 className="text-xl font-bold flex items-center gap-2"><User className="w-6 h-6 text-blue-600"/> 프로필 설정</h2>
-
-            <div className="flex flex-col items-center gap-3">
-              <div className="relative">
-                <img src={user.profileImage || "https://placehold.co/100x100?text=Profile"} alt="프로필" className="w-24 h-24 rounded-full object-cover border" />
-                <label className="absolute bottom-0 right-0 p-2 bg-white rounded-full shadow border hover:bg-gray-50 cursor-pointer">
-                  <Camera className="w-4 h-4 text-gray-600" />
-                  <input type="file" accept="image/*" className="hidden" onChange={handleProfileImageUpload} />
-                </label>
-              </div>
-            </div>
-
-            <div className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">이메일 (로그인 계정)</label>
-                <div className="flex gap-2 items-center">
-                  <input type="text" value={user.email || ""} readOnly className="w-full px-3 py-2 border rounded-lg bg-gray-100 text-gray-500" />
-                  {isOAuthUser && <span className="bg-yellow-100 text-yellow-800 text-xs px-2 py-1 rounded font-bold uppercase">{user.provider}</span>}
-                </div>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">닉네임</label>
-                <input
-                  type="text"
-                  value={nicknameInput}
-                  onChange={(e) => setNicknameInput(e.target.value)}
-                  className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-              <button onClick={handleProfileUpdate} className="w-full bg-blue-600 text-white py-2 rounded-lg hover:bg-blue-700">
-                변경사항 저장
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* 2. 나의 분실물 탭 */}
-        {activeTab === "myItems" && (
-          <div className="bg-white p-6 rounded-lg shadow space-y-4">
-            <h2 className="text-xl font-bold flex items-center gap-2"><MapPin className="w-6 h-6 text-blue-600"/> 내가 등록한 분실물</h2>
-
-            {isLoadingItems ? (
-              <div className="text-center py-8"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto"></div></div>
-            ) : myItems.length === 0 ? (
-              <div className="text-center text-gray-500 py-10 bg-gray-50 rounded-lg border border-dashed">
-                등록한 분실물이 없습니다.
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {myItems.map((item) => (
-                  <div key={item.id} className={`border rounded-lg p-4 flex gap-4 items-center transition-all ${item.status === 'RESOLVED' ? 'bg-gray-50 opacity-70' : 'bg-white'}`}>
-                    <img
-                      src={item.images && item.images.length > 0 ? item.images[0] : "https://via.placeholder.com/80"}
-                      className="w-20 h-20 rounded-lg object-cover border"
-                      alt={item.name}
-                    />
-                    <div className="flex-1 min-w-0">
-                      <div className="font-bold text-lg flex items-center gap-2 truncate">
-                        {item.name}
-                        {item.status === 'RESOLVED' && <span className="text-xs font-medium bg-gray-200 text-gray-600 px-2 py-0.5 rounded shrink-0">찾음 완료</span>}
-                      </div>
-                      <div className="text-sm text-gray-500 mt-1 truncate">{item.location}</div>
-                      <div className="text-xs text-gray-400 mt-1">{item.lostDate} 등록</div>
-                    </div>
-
-                    <div className="flex flex-col gap-2 shrink-0">
-                      {item.status !== 'RESOLVED' && (
-                        <button onClick={() => handleResolveItem(item.id)} className="flex items-center justify-center gap-1 text-sm bg-green-50 text-green-600 px-3 py-1.5 rounded hover:bg-green-100 transition-colors">
-                          <CheckCircle className="w-4 h-4"/> 찾음
-                        </button>
-                      )}
-                      <button onClick={() => handleDeleteItem(item.id)} className="flex items-center justify-center gap-1 text-sm bg-red-50 text-red-600 px-3 py-1.5 rounded hover:bg-red-100 transition-colors">
-                        <Trash2 className="w-4 h-4"/> 삭제
-                      </button>
-                    </div>
+              {/* 🌟 호버된 마커 위에만 이름 말풍선 표시 */}
+              {hoveredMarkerId === marker.id && (
+                <CustomOverlayMap
+                  position={marker.position}
+                  yAnchor={2.2} // 마커 이미지 위쪽으로 말풍선을 띄우기 위한 Y축 앵커 조정
+                >
+                  <div className="relative bg-white px-3 py-1.5 rounded-lg shadow-md border border-gray-200 text-sm font-bold text-gray-800 whitespace-nowrap">
+                    {marker.name}
+                    {/* 말풍선 꼬리(화살표) 디자인 */}
+                    <div className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-3 h-3 bg-white border-b border-r border-gray-200 rotate-45"></div>
                   </div>
-                ))}
-              </div>
-            )}
+                </CustomOverlayMap>
+              )}
+            </React.Fragment>
+          ))}
+        </MarkerClusterer>
+      </Map>
+
+      {/* ⏳ 경찰청 데이터 로딩 오버레이 */}
+      {fetchingMarkerId && (
+        <div className="absolute inset-0 z-20 flex items-center justify-center bg-white/30 backdrop-blur-sm transition-all duration-300">
+          <div className="bg-white px-6 py-4 rounded-xl shadow-2xl flex items-center gap-4">
+            <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600"></div>
+            <span className="text-gray-800 font-medium tracking-tight">
+              데이터를 불러오는 중입니다...
+            </span>
           </div>
+        </div>
+      )}
+
+      {/* 💬 마커 클릭 시 나타나는 팝업 */}
+      <AnimatePresence>
+        {selectedMarker && (
+          <MarkerPopup
+            marker={selectedMarker}
+            onClose={() => setSelectedMarker(null)}
+          />
         )}
-
-        {/* 3. 보안 탭 */}
-        {activeTab === "security" && (
-          <div className="bg-white p-6 rounded-lg shadow space-y-6">
-            <h2 className="text-xl font-bold flex items-center gap-2"><Lock className="w-6 h-6 text-blue-600"/> 보안 및 계정</h2>
-
-            {/* 🌟 소셜 로그인 유저가 아닐(LOCAL) 때만 비밀번호 변경 영역 렌더링 */}
-            {!isOAuthUser && (
-              <div className="space-y-4 border-b pb-6">
-                <h3 className="font-medium text-gray-800">비밀번호 변경</h3>
-                <input
-                  type="password"
-                  placeholder="현재 비밀번호"
-                  value={currentPassword}
-                  onChange={(e) => setCurrentPassword(e.target.value)}
-                  className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500"
-                />
-                <input
-                  type="password"
-                  placeholder="새 비밀번호"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500"
-                />
-                <input
-                  type="password"
-                  placeholder="새 비밀번호 확인"
-                  value={newPasswordConfirm}
-                  onChange={(e) => setNewPasswordConfirm(e.target.value)}
-                  className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500"
-                />
-                <button onClick={handlePasswordChange} className="w-full bg-blue-600 text-white py-2 rounded-lg hover:bg-blue-700">
-                  비밀번호 변경
-                </button>
-              </div>
-            )}
-
-            {/* 🌟 회원 탈퇴 영역은 모든 유저에게 공통 노출 */}
-            <div className="pt-2">
-              <h3 className="font-medium text-red-600 mb-2">위험 구역</h3>
-              <button onClick={handleDeleteAccount} className="w-full border border-red-200 text-red-600 py-2 rounded-lg hover:bg-red-50 transition-colors">
-                회원 탈퇴
-              </button>
-            </div>
-          </div>
-        )}
-
-      </div>
+      </AnimatePresence>
     </div>
   );
 }
