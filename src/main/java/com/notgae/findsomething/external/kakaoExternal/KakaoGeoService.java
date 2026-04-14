@@ -1,4 +1,4 @@
-package com.notgae.findsomething.kakaoExternal;
+package com.notgae.findsomething.external.kakaoExternal;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;

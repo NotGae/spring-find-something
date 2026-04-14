@@ -14,4 +14,6 @@ public interface PoliceLostItemRepository extends JpaRepository<PoliceLostItem, 
     @Modifying
     @Query("DELETE FROM PoliceLostItem p WHERE p.fdYmd < :thresholdDate")
     void deleteOldItems(@Param("thresholdDate") String thresholdDate);
+
+    boolean existsByAtcId(String actId);
 }

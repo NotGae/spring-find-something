@@ -1,4 +1,4 @@
-package com.notgae.findsomething.chat;
+package com.notgae.findsomething.chat.service;
 
 import com.notgae.findsomething.chat.dtos.ChatDetailResponse;
 import com.notgae.findsomething.chat.dtos.ChatRoomResponse;

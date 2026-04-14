@@ -1,6 +1,8 @@
 package com.notgae.findsomething.chat;
 
 import com.notgae.findsomething.chat.dtos.*;
+import com.notgae.findsomething.chat.service.ChatCommandService;
+import com.notgae.findsomething.chat.service.ChatQueryService;
 import com.notgae.findsomething.member.dtos.MemberDetails;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;

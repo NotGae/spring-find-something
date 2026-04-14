@@ -1,6 +1,6 @@
 package com.notgae.findsomething.external.KakaoExternal.services;
 
-import com.notgae.findsomething.kakaoExternal.KakaoGeoService;
+import com.notgae.findsomething.external.kakaoExternal.KakaoGeoService;
 import com.notgae.findsomething.marker.entity.PoliceStationMarker;
 import com.notgae.findsomething.marker.repository.PoliceStationMarkerRepository;
 import org.junit.jupiter.api.DisplayName;

@@ -1,9 +1,6 @@
-package com.notgae.findsomething.chat;
+package com.notgae.findsomething.chat.service;
 
-import com.notgae.findsomething.chat.dtos.ChatMessageRequest;
-import com.notgae.findsomething.chat.dtos.ChatMessageResponse;
-import com.notgae.findsomething.chat.dtos.ChatRoomRequest;
-import com.notgae.findsomething.chat.dtos.ChatDetailResponse;
+import com.notgae.findsomething.chat.dtos.*;
 import com.notgae.findsomething.chat.entity.ChatMessage;
 import com.notgae.findsomething.chat.entity.ChatRoom;
 import com.notgae.findsomething.chat.repository.ChatMessageRepository;
@@ -13,12 +10,14 @@ import com.notgae.findsomething.marker.repository.MarkerRepository;
 import com.notgae.findsomething.member.Member;
 import com.notgae.findsomething.member.MemberRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.Optional;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -30,6 +29,8 @@ public class ChatCommandService {
     private final MarkerRepository markerRepository;
     private final MemberRepository memberRepository;
     private final SimpMessagingTemplate messagingTemplate;
+
+    private final KafkaTemplate<String, Object> kafkaTemplate;
 
     public String createChatRoom(ChatRoomRequest request, Long currentUserId) {
         UserMarker targetMarker = (UserMarker) markerRepository.findById(request.getMarkerId())
@@ -66,31 +67,35 @@ public class ChatCommandService {
         Member sender = memberRepository.getReferenceById(senderId);
         String content = request.getContent();
         String imageUrl = request.getImageUrl();
+        LocalDateTime now = LocalDateTime.now();
 
-        ChatMessage message = ChatMessage.builder()
-                .chatRoom(room)
-                .sender(sender)
+        String tempMessageId = UUID.randomUUID().toString();
+
+        ChatMessageEventDto eventDto = ChatMessageEventDto.builder()
+                .chatRoomId(chatRoomId)
+                .senderId(senderId)
                 .content(content)
                 .imageUrl(imageUrl)
+                .timestamp(now)
+                .tempMessageId(tempMessageId)
                 .build();
-        ChatMessage savedMessage = chatMessageRepository.save(message);
 
-        String displayMessage = (content == null || content.isEmpty()) && imageUrl != null ? "(사진)" : content;
-        room.updateLastMessage(displayMessage, LocalDateTime.now(), senderId);
+        kafkaTemplate.send("chat-message-topic", eventDto);
 
         ChatDetailResponse.MessageResponse wsMessage = ChatDetailResponse.MessageResponse.builder()
-                .id(message.getId())
+                .id(tempMessageId)
                 .senderId(sender.getId())
                 .senderName(sender.getDisplayName())
-                .content(message.getContent())
-                .imageUrl(message.getImageUrl())
-                .timestamp(message.getCreatedAt())
+                .content(content)
+                .imageUrl(imageUrl)
+                .timestamp(now)
                 .build();
+
         messagingTemplate.convertAndSend("/sub/chats/" + chatRoomId, wsMessage);
 
         return ChatMessageResponse.builder()
-                .messageId(savedMessage.getId())
-                .timestamp(savedMessage.getCreatedAt())
+                .messageId(tempMessageId)
+                .timestamp(now)
                 .build();
     }
 
