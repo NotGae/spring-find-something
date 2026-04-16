@@ -1,6 +1,7 @@
 package com.notgae.findsomething.marker;
 
 import com.notgae.findsomething.marker.dtos.*;
+import com.notgae.findsomething.marker.enums.Category;
 import com.notgae.findsomething.marker.enums.UserMarkerStatus;
 import com.notgae.findsomething.marker.service.MarkerCommandService;
 import com.notgae.findsomething.marker.service.MarkerQueryService;
@@ -11,6 +12,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
@@ -87,5 +89,18 @@ public class MarkerController {
         markerCommandService.changeMarkerStatus(auth.getId(), markerId, validStatus);
 
         return ResponseEntity.ok().build();
+    }
+
+    @GetMapping("/categories")
+    public ResponseEntity<List<String>> getCategories() {
+        // Enum의 값들을 순회하며 description("지갑", "핸드폰" 등)만 뽑아서 리스트로 만듭니다.
+        List<String> categories = Arrays.stream(Category.values())
+                .map(Category::getDescription)
+                .toList();
+
+        // HTTP 캐시를 설정해서 프론트엔드 브라우저가 이 값을 하루(86400초) 동안 캐싱하게 만들면 아주 좋습니다.
+        return ResponseEntity.ok()
+                .header("Cache-Control", "max-age=86400")
+                .body(categories);
     }
 }

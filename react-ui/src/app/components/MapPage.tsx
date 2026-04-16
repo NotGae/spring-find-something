@@ -46,7 +46,11 @@ export default function MapPage() {
   const [mapCenter, setMapCenter] = useState({ lat: 37.5665, lng: 126.978 }); // 기본값: 서울시청
   const [markers, setMarkers] = useState<MarkerData[]>([]);
   const [selectedMarker, setSelectedMarker] = useState<MarkerData | null>(null);
+
+  const [categories, setCategories] = useState<string[]>([]);
   const [selectedCategories, setSelectedCategories] = useState<string[]>(CATEGORIES);
+  const [showPolice, setShowPolice] = useState(true);
+  const [showUser, setShowUser] = useState(true);
 
   const [isLoadingLocation, setIsLoadingLocation] = useState(true);
   const [fetchingMarkerId, setFetchingMarkerId] = useState<string | null>(null);
@@ -58,6 +62,17 @@ export default function MapPage() {
   // 초기 사용자 위치 가져오기
   // ------------------------------------------
   useEffect(() => {
+
+    const fetchCategories = async () => {
+      try {
+        const response = await api.get('/api/markers/categories');
+        setCategories(response.data);
+        setSelectedCategories(response.data); // 처음엔 모든 카테고리를 선택된 상태로 둡니다.
+      } catch (error) {
+        console.error("카테고리를 불러오는데 실패했습니다.", error);
+      }
+    };
+    fetchCategories();
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
         (position) => {
@@ -77,6 +92,7 @@ export default function MapPage() {
       setIsLoadingLocation(false);
     }
   }, []);
+
 
   // ------------------------------------------
   // 영역 내 마커 가져오기 (지도 이동 완료 시 호출)
@@ -135,8 +151,19 @@ export default function MapPage() {
   };
 
   const filteredMarkers = markers.filter((marker) => {
-    if (marker.type === "police") return true; // 경찰서 마커는 항상 표시
-    return marker.category && selectedCategories.includes(marker.category);
+      // 1. 경찰서 마커 필터링
+      if (marker.type === "police") {
+        return showPolice;
+      }
+
+      // 2. 유저 마커 필터링
+      if (marker.type === "user") {
+        if (!showUser) return false; // 유저 마커 보기가 꺼져있으면 제외
+        // 유저 마커 보기가 켜져있다면, 선택된 카테고리에 포함되는지 확인
+        return marker.category && selectedCategories.includes(marker.category);
+      }
+
+      return false;
   });
 
   // ==========================================
@@ -165,24 +192,52 @@ export default function MapPage() {
 
   return (
     <div className="size-full relative">
-      {/* 카테고리 필터 UI */}
-      <div className="absolute top-4 left-4 z-10 bg-white rounded-lg shadow-lg p-3">
-        <div className="text-sm font-medium mb-2">카테고리 필터</div>
-        <div className="flex flex-col gap-2">
-          {CATEGORIES.map((category) => (
-            <label key={category} className="flex items-center gap-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={selectedCategories.includes(category)}
-                onChange={() => toggleCategory(category)}
-                className="w-4 h-4 text-blue-600"
-              />
-              <span className="text-sm">{category}</span>
-            </label>
-          ))}
+      {/* 📍 카테고리 및 마커 타입 필터 UI */}
+      <div className="absolute top-4 left-4 z-10 bg-white/95 backdrop-blur-sm rounded-xl shadow-lg p-4 w-48 border border-gray-100">
+        <div className="text-sm font-bold text-gray-800 mb-3 pb-2 border-b border-gray-200">
+          지도 필터
         </div>
-      </div>
 
+        {/* 1. 마커 타입 필터 (경찰서 / 유저) */}
+        <div className="flex flex-col gap-3 mb-4">
+          <label className="flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={showPolice}
+              onChange={() => setShowPolice(!showPolice)}
+              className="w-4 h-4 text-blue-600 rounded focus:ring-blue-500 cursor-pointer"
+            />
+            <span className="text-sm font-medium text-gray-700">🚓 경찰서 (Lost112)</span>
+          </label>
+          <label className="flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={showUser}
+              onChange={() => setShowUser(!showUser)}
+              className="w-4 h-4 text-blue-600 rounded focus:ring-blue-500 cursor-pointer"
+            />
+            <span className="text-sm font-medium text-gray-700">🙋‍♂️ 유저 등록 마커</span>
+          </label>
+        </div>
+
+        {/* 2. 유저 분실물 카테고리 필터 */}
+        <div className={`transition-opacity duration-200 ${showUser ? 'opacity-100' : 'opacity-40 pointer-events-none'}`}>
+         <div className="text-xs font-semibold text-gray-500 mb-2 pl-1">카테고리 상세</div>
+         <div className="flex flex-col gap-2 pl-2">
+           {categories.map((category) => (
+             <label key={category} className="flex items-center gap-2 cursor-pointer">
+               <input
+                 type="checkbox"
+                 checked={selectedCategories.includes(category)}
+                 onChange={() => toggleCategory(category)}
+                 className="w-3.5 h-3.5 text-blue-500 rounded focus:ring-blue-400 cursor-pointer"
+               />
+               <span className="text-sm text-gray-600">{category}</span>
+             </label>
+           ))}
+          </div>
+        </div>
+       </div>
       {/* 카카오맵 렌더링 */}
       <Map
         center={mapCenter}
