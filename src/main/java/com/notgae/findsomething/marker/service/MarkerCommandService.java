@@ -7,7 +7,10 @@ import com.notgae.findsomething.marker.repository.MarkerRepository;
 import com.notgae.findsomething.marker.repository.UserMarkerRepository;
 import com.notgae.findsomething.member.Member;
 import com.notgae.findsomething.member.MemberRepository;
+import com.notgae.findsomething.s3.S3Service;
+import com.notgae.findsomething.s3.S3TempImageService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.locationtech.jts.geom.*;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
@@ -15,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Arrays;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional // 🌟 쓰기 트랜잭션 보장
@@ -23,6 +27,9 @@ public class MarkerCommandService {
     private final MarkerRepository markerRepository;
     private final UserMarkerRepository userMarkerRepository;
     private final MemberRepository memberRepository;
+
+    private final S3Service s3Service;
+    private final S3TempImageService s3TempImageService;
 
     @CacheEvict(value = "myMarkers", key = "#userId")
     public LostItemResponseDto createLostItem(LostItemRequestDto request, Long userId) {
@@ -60,6 +67,11 @@ public class MarkerCommandService {
                 .build();
 
         UserMarker savedMarker = markerRepository.save(userMarker);
+
+        if (request.getImages() != null && !request.getImages().isEmpty()) {
+            s3TempImageService.markAsSaved(request.getImages());
+        }
+
         return LostItemResponseDto.builder()
                 .id(savedMarker.getId())
                 .userId(member.getId())
@@ -72,6 +84,19 @@ public class MarkerCommandService {
                 .orElseThrow(() -> new IllegalArgumentException("해당 마커를 찾을 수 없습니다."));
 
         if(marker.getUser().getId().equals(memberId)) {
+
+            // 🌟 1. S3에서 실제 파일 삭제 (비용 절감)
+            if (marker.getImages() != null && !marker.getImages().isEmpty()) {
+                try {
+                    s3Service.deleteByUrls(marker.getImages());
+                    // 🌟 2. DB에서도 URL 리스트 비우기 (프론트엔드 이미지 엑스박스 방지)
+                    marker.getImages().clear();
+                } catch (Exception e) {
+                    log.warn("마커 이미지들 S3 삭제 실패 (MarkerId: {}): {}", markerId, e.getMessage());
+                }
+            }
+
+            // 🌟 3. 유저님의 의도대로 채팅 보존을 위해 Soft Delete 처리!
             marker.setDeleted(true);
         }
     }

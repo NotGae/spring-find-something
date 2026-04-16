@@ -7,7 +7,10 @@ import com.notgae.findsomething.member.MemberRepository;
 import com.notgae.findsomething.member.dtos.*;
 import com.notgae.findsomething.member.exceptions.DuplicateMemberException;
 import com.notgae.findsomething.role.Role;
+import com.notgae.findsomething.s3.S3Service;
+import com.notgae.findsomething.s3.S3TempImageService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -16,7 +19,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collections;
+import java.util.List;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional // 🌟 클래스 전체에 쓰기 트랜잭션 적용
@@ -25,6 +30,8 @@ public class MemberCommandService {
     private final MemberRepository memberRepository;
     private final JwtProvider jwtProvider;
     private final PasswordEncoder passwordEncoder;
+    private final S3Service s3Service;
+    private final S3TempImageService s3TempImageService;
 
     public void saveMember(RegisterForm form) {
         String email = form.getEmail();
@@ -53,6 +60,7 @@ public class MemberCommandService {
     public void deleteByMemberId(Long memberId) {
         Member member = memberRepository.findById(memberId)
                 .orElseThrow(() -> new ResourceNotFoundException("삭제할 계정이 없습니다."));
+
         memberRepository.delete(member);
     }
 
@@ -88,7 +96,20 @@ public class MemberCommandService {
 
         // 프로필 이미지 변경 처리
         if (dto.getProfileImage() != null && !dto.getProfileImage().isBlank()) {
+            String oldPicture = member.getPicture();
+
+            // 기존 이미지가 존재하고, S3 URL(aws.s3.product-url-prefix가 포함된 경우)이라면 삭제
+            if (oldPicture != null && oldPicture.startsWith("http")) {
+                try {
+                    s3Service.deleteByUrl(oldPicture);
+                } catch (Exception e) {
+                    // S3 삭제 실패로 인해 유저 정보 업데이트가 롤백되지 않도록 로그만 남기고 진행
+                    log.warn("기존 프로필 이미지 S3 삭제 실패 (URL: {}): {}", oldPicture, e.getMessage());
+                }
+            }
+
             member.updatePicture(dto.getProfileImage());
+            s3TempImageService.markAsSaved(List.of(dto.getProfileImage()));
         }
 
         // 토큰 재발급 로직

@@ -165,7 +165,7 @@ export default function MapPage() {
 
   return (
     <div className="size-full relative">
-      {/* 📍 카테고리 필터 UI */}
+      {/* 카테고리 필터 UI */}
       <div className="absolute top-4 left-4 z-10 bg-white rounded-lg shadow-lg p-3">
         <div className="text-sm font-medium mb-2">카테고리 필터</div>
         <div className="flex flex-col gap-2">
@@ -183,7 +183,7 @@ export default function MapPage() {
         </div>
       </div>
 
-      {/* 🗺️ 카카오맵 렌더링 */}
+      {/* 카카오맵 렌더링 */}
       <Map
         center={mapCenter}
         style={{ width: "100%", height: "100%" }}
@@ -191,34 +191,28 @@ export default function MapPage() {
         onCreate={setMapInstance}
         onIdle={(map) => fetchMarkersInBounds(map)}
       >
-        <MarkerClusterer
-          averageCenter={true}
-          minLevel={8}
-          disableClickZoom={false}
-        >
+        <MarkerClusterer averageCenter={true} minLevel={8} disableClickZoom={false}>
           {filteredMarkers.map((marker) => (
             <React.Fragment key={marker.id}>
               <MapMarker
                 position={marker.position}
                 image={{
-                  src: marker.type === 'police' ? '/images/police-star.png' : '/images/user-marker.png',
+                  // 🌟 수정: .png로 끝나는 실제 이미지 직접 링크(CDN)를 사용합니다.
+                  // (아래 링크는 예시이며, 원하시는 Flaticon 이미지의 우클릭 -> '이미지 주소 복사' 한 링크를 넣으시면 됩니다)
+                  src: marker.type === 'police'
+                    ? 'https://cdn-icons-png.flaticon.com/128/1138/1138130.png'
+                    : 'https://cdn-icons-png.flaticon.com/128/5773/5773021.png',
                   size: { width: 32, height: 32 },
                 }}
                 onClick={() => handleMarkerClick(marker)}
-                // 🌟 마우스 호버 이벤트 추가
                 onMouseOver={() => setHoveredMarkerId(marker.id)}
                 onMouseOut={() => setHoveredMarkerId(null)}
               />
 
-              {/* 🌟 호버된 마커 위에만 이름 말풍선 표시 */}
               {hoveredMarkerId === marker.id && (
-                <CustomOverlayMap
-                  position={marker.position}
-                  yAnchor={2.2} // 마커 이미지 위쪽으로 말풍선을 띄우기 위한 Y축 앵커 조정
-                >
+                <CustomOverlayMap position={marker.position} yAnchor={2.2}>
                   <div className="relative bg-white px-3 py-1.5 rounded-lg shadow-md border border-gray-200 text-sm font-bold text-gray-800 whitespace-nowrap">
                     {marker.name}
-                    {/* 말풍선 꼬리(화살표) 디자인 */}
                     <div className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-3 h-3 bg-white border-b border-r border-gray-200 rotate-45"></div>
                   </div>
                 </CustomOverlayMap>
@@ -227,8 +221,29 @@ export default function MapPage() {
           ))}
         </MarkerClusterer>
       </Map>
+      {/* 🌟 추가: 두 개의 아이콘 저작권 정보 표시 (우측 하단) */}
+      <div className="absolute bottom-2 right-2 z-10 bg-black/60 text-white/80 text-[10px] sm:text-xs px-3 py-2 rounded flex flex-col items-end gap-1">
+        <a
+          href="https://www.flaticon.com/free-icons/prison"
+          title="prison icons"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="hover:text-white transition-colors"
+        >
+          Prison icons created by Smashicons - Flaticon
+        </a>
+        <a
+          href="https://www.flaticon.com/free-icons/missing"
+          title="missing icons"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="hover:text-white transition-colors"
+        >
+          Missing icons created by Freepik - Flaticon
+        </a>
+      </div>
 
-      {/* ⏳ 경찰청 데이터 로딩 오버레이 */}
+      {/* 경찰청 데이터 로딩 오버레이 */}
       {fetchingMarkerId && (
         <div className="absolute inset-0 z-20 flex items-center justify-center bg-white/30 backdrop-blur-sm transition-all duration-300">
           <div className="bg-white px-6 py-4 rounded-xl shadow-2xl flex items-center gap-4">
@@ -240,7 +255,7 @@ export default function MapPage() {
         </div>
       )}
 
-      {/* 💬 마커 클릭 시 나타나는 팝업 */}
+      {/* 마커 클릭 시 나타나는 팝업 */}
       <AnimatePresence>
         {selectedMarker && (
           <MarkerPopup

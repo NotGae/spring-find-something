@@ -21,7 +21,7 @@ public class S3TempImageService {
         redisTemplate.opsForZSet().add(TEMP_IMAGE_KEY, imageUrl, now);
     }
 
-    // 2. 리뷰/게시글 등록 성공 시 호출: Redis에서 삭제 (고아 이미지 아님!)
+    // 2. 마커/게시글 등록 성공 시 호출: Redis에서 삭제 (고아 이미지 아님!)
     public void markAsSaved(List<String> imageUrls) {
         if (imageUrls == null || imageUrls.isEmpty()) return;
         redisTemplate.opsForZSet().remove(TEMP_IMAGE_KEY, imageUrls.toArray());

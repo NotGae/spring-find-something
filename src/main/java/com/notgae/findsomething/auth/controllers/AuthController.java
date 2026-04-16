@@ -5,7 +5,9 @@ import com.notgae.findsomething.auth.dtos.TokenRefreshRequest;
 import com.notgae.findsomething.auth.dtos.TokenResponse;
 import com.notgae.findsomething.auth.services.AuthService;
 import com.notgae.findsomething.member.dtos.RegisterForm;
+import com.notgae.findsomething.member.service.MemberCommandService;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -18,17 +20,17 @@ import java.io.IOException;
 public class AuthController {
 
     private final AuthService authService;
-    private final MemberService memberService;
+    private final MemberCommandService memberCommandService;
 
     @PostMapping("/login")
-    public ResponseEntity<TokenResponse> login(@RequestBody LoginRequest loginRequest) {
+    public ResponseEntity<TokenResponse> login(@Valid @RequestBody LoginRequest loginRequest) {
 
         return ResponseEntity.ok(authService.login(loginRequest));
     }
 
     @PostMapping("/register")
-    public ResponseEntity<TokenResponse> register(@RequestBody RegisterForm form) {
-        memberService.saveMember(form);
+    public ResponseEntity<TokenResponse> register(@Valid @RequestBody RegisterForm form) {
+        memberCommandService.saveMember(form);
 
         LoginRequest loginRequest = new LoginRequest();
         loginRequest.setEmail(form.getEmail());

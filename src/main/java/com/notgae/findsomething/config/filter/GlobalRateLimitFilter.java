@@ -97,10 +97,7 @@ public class GlobalRateLimitFilter extends OncePerRequestFilter {
     }
 
     private String getClientIP(HttpServletRequest request) {
-        String xfHeader = request.getHeader("X-Forwarded-For");
-        if (xfHeader == null) {
-            return request.getRemoteAddr();
-        }
-        return xfHeader.split(",")[0];
+        // 해커가 임의로 조작할 수 있는 X-Forwarded-For 헤더를 코드 레벨에서 직접 신뢰하지 않습니다.
+        return request.getRemoteAddr();
     }
 }

@@ -54,25 +54,4 @@ public class S3Controller {
                 .toList();
         return ResponseEntity.ok(result);
     }
-//    @PreAuthorize("isAuthenticated()")
-//    @PostMapping("/presigned-url/delete")
-//    public ResponseEntity<String> getDeleteURL(@RequestBody Map<String, Long> body,
-//                                               @AuthenticationPrincipal MemberDetails auth){
-//        try {
-//            Long imageId = body.get("imageId");
-//            ProductImage img = productImageService.findByImageId(imageId);
-//
-//            if(!img.getProduct().getMember().getId().equals(auth.getId())) {
-//                throw new AccessDeniedException("삭제 권한이 없습니다.");
-//            }
-//            String objectKey = s3Service.extractKeyFromUrl(img.getImageUrl());
-//            s3Service.deleteObject(objectKey);
-//
-//            return ResponseEntity.ok("deleted " + imageId);
-//        } catch (AccessDeniedException e) {
-//            return ResponseEntity.status(400).body(e.getMessage());
-//        } catch (Exception e) {
-//            return ResponseEntity.status(500).body("삭제 URL 발급 실패");
-//        }
-//    }
 }
