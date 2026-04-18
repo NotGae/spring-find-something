@@ -10,6 +10,7 @@ import com.notgae.findsomething.marker.repository.MarkerRepository;
 import com.notgae.findsomething.member.Member;
 import com.notgae.findsomething.member.MemberRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
@@ -19,6 +20,7 @@ import java.time.LocalDateTime;
 import java.util.Optional;
 import java.util.UUID;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional
@@ -64,7 +66,8 @@ public class ChatCommandService {
         ChatRoom room = chatRoomRepository.findById(chatRoomId)
                 .orElseThrow(() -> new IllegalArgumentException("채팅방이 없습니다."));
 
-        Member sender = memberRepository.getReferenceById(senderId);
+        Member sender = memberRepository.findById(senderId)
+                .orElseThrow(() -> new IllegalArgumentException("유저정보가 없습니다."));
         String content = request.getContent();
         String imageUrl = request.getImageUrl();
         LocalDateTime now = LocalDateTime.now();
@@ -100,6 +103,7 @@ public class ChatCommandService {
     }
 
     public void resetUnreadCount(String chatRoomId, Long currentUserId) {
+        log.info("[Query] chatRoomRepository.findById 호출 - chatRoomId: {}", chatRoomId);
         ChatRoom room = chatRoomRepository.findById(chatRoomId)
                 .orElseThrow(() -> new IllegalArgumentException("채팅방이 없습니다."));
 

@@ -6,5 +6,4 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import java.util.List;
 
 public interface ChatMessageRepository extends JpaRepository<ChatMessage, String> {
-    List<ChatMessage> findByChatRoomIdOrderByCreatedAtAsc(String chatRoomId);
-}
+    List<ChatMessage> findByChatRoomRawIdOrderByCreatedAtAsc(String chatRoomRawId);}

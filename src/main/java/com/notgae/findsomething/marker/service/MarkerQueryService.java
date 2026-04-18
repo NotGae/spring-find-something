@@ -42,7 +42,7 @@ public class MarkerQueryService {
         };
         Polygon boundingBox = geometryFactory.createPolygon(coordinates);
 
-        List<BaseMapEntity> markers = markerRepository.findMarkersWithinArea(boundingBox);
+        List<BaseMapEntity> markers = markerRepository.findMarkersWithinAreaWithDetails(boundingBox);
 
         return markers.stream()
                 .map(MarkerResponse::fromEntity)
@@ -61,7 +61,7 @@ public class MarkerQueryService {
         int pageNumber = Math.max(page - 1, 0);
         Pageable pageable = PageRequest.of(pageNumber, size, Sort.by("fdYmd").descending());
 
-        Page<PoliceLostItem> items = policeLostItemRepository.findByPoliceStationId(policeStation.getId(), pageable);
+        Page<PoliceLostItem> items = policeLostItemRepository.findByPoliceStationRawId(policeStation.getId(), pageable);
 
         return items.stream()
                 .map(item -> PoliceItemResponse.builder()

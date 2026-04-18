@@ -20,13 +20,22 @@ import java.util.Optional;
 //private Long unreadCount;
 
 public interface ChatRoomRepository extends JpaRepository<ChatRoom, String> {
-    @Query("SELECT c FROM ChatRoom c " +
-            "JOIN FETCH c.marker " +
-            "JOIN FETCH c.owner " +
-            "JOIN FETCH c.inquirer " +
-            "WHERE c.owner.id = :userId OR c.inquirer.id = :userId " +
-            "ORDER BY c.lastMessageTime DESC NULLS LAST")
+    @Query("SELECT DISTINCT c FROM ChatRoom c " +
+            "JOIN FETCH c.marker m " +
+            "LEFT JOIN FETCH m.images " +
+            "JOIN FETCH c.owner o " +
+            "JOIN FETCH c.inquirer i " +
+            "WHERE o.id = :userId OR i.id = :userId " +
+            "ORDER BY c.lastMessageTime DESC")
     List<ChatRoom> findMyChatRooms(@Param("userId") Long userId);
 
     Optional<ChatRoom> findByMarkerIdAndInquirerId(Long markerId, Long inquirerId);
+
+    @Query("SELECT c FROM ChatRoom c " +
+            "JOIN FETCH c.marker m " +
+            "LEFT JOIN FETCH m.images " +
+            "JOIN FETCH c.owner " +
+            "JOIN FETCH c.inquirer " +
+            "WHERE c.id = :chatRoomId")
+    Optional<ChatRoom> findChatRoomDetailById(@Param("chatRoomId") String chatRoomId);
 }

@@ -37,23 +37,39 @@ export default function ChatPage() {
   const currentUserId = currentUser?.id;
   const token = localStorage.getItem("token");
 
-  // 🌟 새롭게 추가된 함수: 백엔드에 읽음 처리(카운트 0 초기화) 요청
-  const markAsRead = async () => {
+  const markAsRead = async (signal?: AbortSignal) => {
     try {
-      await api.patch(`/api/chats/${chatId}/read`);
-    } catch (error) {
+      // axios.patch는 두 번째 인자가 data, 세 번째 인자가 config입니다.
+      await api.patch(`/api/chats/${chatId}/read`, {}, { signal });
+    } catch (error: any) {
+      // 취소된 요청은 에러 무시
+      if (axios.isCancel(error) || error.name === 'CanceledError' || error.message === 'canceled') {
+        return;
+      }
       console.error("메시지 읽음 처리 실패", error);
     }
   };
 
+
   useEffect(() => {
+    // 🌟 중복 요청 취소를 위한 AbortController 생성
+    const abortController = new AbortController();
+    let isMarked = false;
+
     if (chatId && chatId !== "undefined") {
-      loadChatData();
+      loadChatData(abortController.signal);
       connectWebSocket();
-      markAsRead(); // 🌟 채팅방에 진입하자마자 기존 안 읽은 카운트 초기화
+
+      if (!isMarked) {
+        markAsRead(abortController.signal);
+        isMarked = true;
+      }
     }
 
     return () => {
+      // 🌟 컴포넌트 언마운트 시 API 중복 요청 취소
+      abortController.abort();
+
       if (stompClient.current) {
         stompClient.current.deactivate();
       }
@@ -68,20 +84,27 @@ export default function ChatPage() {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   };
 
-  const loadChatData = async () => {
+  // 🌟 signal 파라미터 추가
+  const loadChatData = async (signal?: AbortSignal) => {
     try {
-      const response = await api.get(`/api/chats/${chatId}`);
+      // 🌟 axios 요청에 signal 전달
+      const response = await api.get(`/api/chats/${chatId}`, { signal });
 
       setChatInfo(response.data.chatInfo);
       const loadedMessages = response.data.messages.map((msg: any) => ({
         ...msg,
         isMe: String(msg.senderId) === String(currentUserId),
-           timestamp: new Date(msg.timestamp).toLocaleString("ko-KR", {
-           month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"
+        timestamp: new Date(msg.timestamp).toLocaleString("ko-KR", {
+          month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"
         })
       }));
       setMessages(loadedMessages);
-    } catch (error) {
+    } catch (error: any) {
+      // 🌟 취소된 요청인 경우 에러 처리 생략
+      if (axios.isCancel(error) || error.name === 'CanceledError' || error.message === 'canceled') {
+        console.log('중복된 채팅 상세 조회 API 요청이 취소되었습니다.');
+        return;
+      }
       console.error("채팅 내역을 불러오지 못했습니다.", error);
     } finally {
       setIsLoading(false);
@@ -121,7 +144,6 @@ export default function ChatPage() {
 
           setMessages((prev) => [...prev, newMsg]);
 
-          // 🌟 추가된 부분: 채팅방에 있는데 상대방이 보낸 새 메시지가 오면 즉시 카운트 초기화!
           if (String(receivedMsg.senderId) !== String(currentUserId)) {
             markAsRead();
           }
@@ -149,7 +171,7 @@ export default function ChatPage() {
         imageUrl: null
       });
     } catch (error) {
-      console.error("메시지 전송 실패", error);
+      console.error("메시 전송 실패", error);
       alert("메시지를 전송하지 못했습니다.");
     }
   };

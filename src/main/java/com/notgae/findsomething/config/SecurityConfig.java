@@ -64,6 +64,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/auth/**", "/login/**", "/oauth2/**", "/").permitAll()
                         .requestMatchers("/ws-stomp/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/markers").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/markers/categories").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/markers/police/*/items").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/markers/user/*").permitAll() // 유저 마커 상세 조회가 따로 있다면 추가
                         // 그 외 모든 요청은 반드시 인증(로그인)을 거쳐야 함

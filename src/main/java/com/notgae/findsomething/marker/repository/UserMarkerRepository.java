@@ -9,6 +9,9 @@ import org.springframework.data.repository.query.Param;
 import java.util.List;
 
 public interface UserMarkerRepository extends JpaRepository<UserMarker, Long> {
-    @Query("SELECT m FROM UserMarker m WHERE m.user.id = :userId AND m.isDeleted = false")
+    @Query("SELECT DISTINCT m FROM UserMarker m " +
+            "JOIN FETCH m.user " +
+            "LEFT JOIN FETCH m.images " +
+            "WHERE m.user.id = :userId AND m.isDeleted = false")
     List<UserMarker> findByUserId(@Param("userId") Long userId);
 }

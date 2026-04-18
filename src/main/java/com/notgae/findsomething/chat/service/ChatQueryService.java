@@ -8,11 +8,13 @@ import com.notgae.findsomething.chat.repository.ChatMessageRepository;
 import com.notgae.findsomething.chat.repository.ChatRoomRepository;
 import com.notgae.findsomething.member.Member;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -22,7 +24,9 @@ public class ChatQueryService {
     private final ChatMessageRepository chatMessageRepository;
 
     public ChatDetailResponse getChatDetail(String chatRoomId, Long currentUserId) {
-        ChatRoom room = chatRoomRepository.findById(chatRoomId)
+
+        log.info("[Query] chatRoomRepository.findChatRoomDetailById 호출 - chatRoomId: {}", chatRoomId);
+        ChatRoom room = chatRoomRepository.findChatRoomDetailById(chatRoomId)
                 .orElseThrow(() -> new IllegalArgumentException("채팅방이 없습니다."));
 
         Member otherUser = room.getOwner().getId().equals(currentUserId) ? room.getInquirer() : room.getOwner();
@@ -37,7 +41,8 @@ public class ChatQueryService {
                 .otherUserName(otherUser.getDisplayName())
                 .build();
 
-        List<ChatMessage> messageEntities = chatMessageRepository.findByChatRoomIdOrderByCreatedAtAsc(chatRoomId);
+        log.info("[Query] chatMessageRepository.findByChatRoom_IdOrderByCreatedAtAsc 호출 - chatRoomId: {}", chatRoomId);
+        List<ChatMessage> messageEntities = chatMessageRepository.findByChatRoomRawIdOrderByCreatedAtAsc(chatRoomId);
 
         List<ChatDetailResponse.MessageResponse> messageResponses = messageEntities.stream()
                 .map(msg -> ChatDetailResponse.MessageResponse.builder()
@@ -57,6 +62,8 @@ public class ChatQueryService {
     }
 
     public List<ChatRoomResponse> getMyChatRooms(Long userId) {
+
+        log.info("[Query] chatRoomRepository.findMyChatRooms 호출 - userId: {}", userId);
         List<ChatRoom> chatRooms = chatRoomRepository.findMyChatRooms(userId);
 
         return chatRooms.stream().map(room -> {

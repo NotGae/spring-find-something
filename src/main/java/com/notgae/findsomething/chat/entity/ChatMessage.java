@@ -25,6 +25,9 @@ public class ChatMessage {
     @JoinColumn(name = "chat_room_id")
     private ChatRoom chatRoom;
 
+    @Column(name = "chat_room_id", insertable = false, updatable = false)
+    private String chatRoomRawId;
+
     // 메시지를 보낸 사람
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "sender_id")

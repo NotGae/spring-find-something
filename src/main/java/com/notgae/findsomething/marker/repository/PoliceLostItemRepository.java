@@ -9,7 +9,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface PoliceLostItemRepository extends JpaRepository<PoliceLostItem, String> {
-    Page<PoliceLostItem> findByPoliceStationId(Long policeStationId, Pageable pageable);
+    Page<PoliceLostItem> findByPoliceStationRawId(Long policeStationId, Pageable pageable);
 
     @Modifying
     @Query("DELETE FROM PoliceLostItem p WHERE p.fdYmd < :thresholdDate")

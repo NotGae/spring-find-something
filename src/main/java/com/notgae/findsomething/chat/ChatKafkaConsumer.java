@@ -27,7 +27,7 @@ public class ChatKafkaConsumer {
     public void consumeChatMessage(ChatMessageEventDto event) {
         try {
             ChatRoom room = chatRoomRepository.findById(event.getChatRoomId()).orElse(null);
-            Member sender = memberRepository.findById(event.getSenderId()).orElse(null);
+            Member sender = memberRepository.getReferenceById(event.getSenderId());
 
             if (room != null && sender != null) {
                 // 1. 메시지 DB 저장

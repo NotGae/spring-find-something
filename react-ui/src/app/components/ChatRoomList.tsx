@@ -20,20 +20,32 @@ export default function ChatRoomList() {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    loadChatRooms();
-  }, []);
+    const abortController = new AbortController();
 
-  const loadChatRooms = async () => {
-    try {
-      const response = await api.get('/api/chats');
-      const roomsData = response.data.chatRooms || response.data;
-      setChatRooms(Array.isArray(roomsData) ? roomsData : []);
-    } catch (error) {
-      console.error("채팅방 목록을 불러오지 못했습니다.", error);
-    } finally {
-      setIsLoading(false);
-    }
-  };
+    const loadChatRooms = async () => {
+      try {
+        const response = await api.get('/api/chats', {
+          signal: abortController.signal
+        });
+
+        const roomsData = response.data?.chatRooms || response.data;
+        setChatRooms(Array.isArray(roomsData) ? roomsData : []);
+      } catch (error: any) {
+        if (error.name === 'CanceledError' || error.message === 'canceled') {
+          return;
+        }
+        console.error("채팅방 목록을 불러오지 못했습니다.", error);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    loadChatRooms();
+
+    return () => {
+      abortController.abort();
+    };
+  }, []);
 
   const filteredChatRooms = (Array.isArray(chatRooms) ? chatRooms : []).filter(
     (room) =>

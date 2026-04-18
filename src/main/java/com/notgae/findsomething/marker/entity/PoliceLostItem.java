@@ -27,4 +27,7 @@ public class PoliceLostItem {
     @JoinColumn(name = "police_station_id")
     private PoliceStationMarker policeStation;
 
+    @Column(name = "police_station_id", insertable = false, updatable = false)
+    private Long policeStationRawId;
+
 }
