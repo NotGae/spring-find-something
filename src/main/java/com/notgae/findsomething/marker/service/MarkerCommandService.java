@@ -33,7 +33,7 @@ public class MarkerCommandService {
 
     @CacheEvict(value = "myMarkers", key = "#userId")
     public LostItemResponseDto createLostItem(LostItemRequestDto request, Long userId) {
-        Member member = memberRepository.findById(userId).orElseThrow(() -> new IllegalArgumentException("유저를 찾을 수 없습니다."));
+        Member member = memberRepository.getReferenceById(userId);
 
         String address = request.getLocation() != null ? request.getLocation() : "";
         String[] addressParts = address.split(" ");
