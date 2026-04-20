@@ -42,7 +42,6 @@ public class PoliceItemSyncScheduler {
         }
     }
 
-    @CacheEvict(value = "policeItems", allEntries = true)
     @Scheduled(cron = "0 0 3 * * ?")
     public void syncPoliceItems() {
         log.info("경찰청 분실물 DB 동기화 배치를 시작합니다.");
@@ -133,5 +132,11 @@ public class PoliceItemSyncScheduler {
         } catch (Exception e) {
             log.error("데이터 정리 중 오류 발생: {}", e.getMessage());
         }
+    }
+
+    @CacheEvict(value = "policeItems", allEntries = true)
+    @Scheduled(cron = "0 30 4 * * ?")
+    public void clearPoliceItemsCacheSafely() {
+        log.info("🧹 동기화 및 정리가 완료되어 경찰서 분실물 캐시를 초기화합니다.");
     }
 }

@@ -11,6 +11,8 @@ import org.springframework.data.redis.serializer.RedisSerializer;
 import org.springframework.data.redis.serializer.StringRedisSerializer;
 
 import java.time.Duration;
+import java.util.HashMap;
+import java.util.Map;
 
 @Configuration
 @EnableCaching // ✅ 스프링 캐싱 기능 활성화
@@ -26,6 +28,9 @@ public class CacheConfig {
                 .serializeKeysWith(RedisSerializationContext.SerializationPair.fromSerializer(new StringRedisSerializer()))
                 // ✅ 수정된 부분: GenericJackson2JsonRedisSerializer 대신 RedisSerializer.json() 사용
                 .serializeValuesWith(RedisSerializationContext.SerializationPair.fromSerializer(RedisSerializer.json()));
+
+        Map<String, RedisCacheConfiguration> customConfigs = new HashMap<>();
+        customConfigs.put("policeItems", config.entryTtl(Duration.ofDays(1)));
 
         return RedisCacheManager.builder(connectionFactory)
                 .cacheDefaults(config)

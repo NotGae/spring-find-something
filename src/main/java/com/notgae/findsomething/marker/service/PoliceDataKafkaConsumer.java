@@ -29,24 +29,19 @@ public class PoliceDataKafkaConsumer {
                 return;
             }
 
-            PoliceStationMarker station = (PoliceStationMarker) markerRepository.findById(dto.getPoliceStationId())
-                    .orElse(null);
+            PoliceStationMarker station = (PoliceStationMarker) markerRepository.getReferenceById(dto.getPoliceStationId());
+            PoliceLostItem newItem = PoliceLostItem.builder()
+                    .atcId(dto.getAtcId())
+                    .prdtNm(dto.getPrdtNm())
+                    .fdSbjt(dto.getFdSbjt())
+                    .categoryName(dto.getCategoryName())
+                    .fdFilePathImg(dto.getFdFilePathImg())
+                    .fdYmd(dto.getFdYmd())
+                    .clrNm(dto.getClrNm()) // 🌟 색상 필드 적용
+                    .policeStation(station)
+                    .build();
 
-            if (station != null) {
-                PoliceLostItem newItem = PoliceLostItem.builder()
-                        .atcId(dto.getAtcId())
-                        .prdtNm(dto.getPrdtNm())
-                        .fdSbjt(dto.getFdSbjt())
-                        .categoryName(dto.getCategoryName())
-                        .fdFilePathImg(dto.getFdFilePathImg())
-                        .fdYmd(dto.getFdYmd())
-                        .clrNm(dto.getClrNm()) // 🌟 색상 필드 적용
-                        .policeStation(station)
-                        .build();
-
-                policeLostItemRepository.save(newItem);
-                log.info("Kafka Consume 완료 -> DB 저장: {}", dto.getAtcId());
-            }
+            policeLostItemRepository.save(newItem);
         } catch (Exception e) {
             log.error("경찰청 데이터 배치 저장 중 오류 발생 (atcId: {})", dto.getAtcId(), e);
         }

@@ -2,6 +2,7 @@ package com.notgae.findsomething.marker;
 
 import com.notgae.findsomething.marker.dtos.MarkerResponse;
 import com.notgae.findsomething.marker.dtos.PoliceItemResponse;
+import com.notgae.findsomething.marker.service.MarkerQueryService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,7 +26,7 @@ class MarkerControllerTest {
     private MockMvc mockMvc;
 
     @MockitoBean
-    private MarkerService markerService;
+    private MarkerQueryService markerQueryService;
 
     @Test
     @WithMockUser // 인증 통과용
@@ -39,7 +40,7 @@ class MarkerControllerTest {
                 .position(new MarkerResponse.Position(37.0, 127.0))
                 .build();
 
-        when(markerService.getMarkersWithinBounds(anyDouble(), anyDouble(), anyDouble(), anyDouble()))
+        when(markerQueryService.getMarkersWithinBounds(anyDouble(), anyDouble(), anyDouble(), anyDouble()))
                 .thenReturn(List.of(mockResponse));
 
         // when & then
@@ -66,7 +67,7 @@ class MarkerControllerTest {
                 .location("서울중부경찰서")
                 .build();
 
-        when(markerService.getPoliceItems(anyLong(), anyInt(), anyInt())).thenReturn(List.of(mockItem));
+        when(markerQueryService.getPoliceItems(anyLong(), anyInt(), anyInt())).thenReturn(List.of(mockItem));
 
         // when & then
         mockMvc.perform(get("/api/markers/police/{markerId}/items", 2L)

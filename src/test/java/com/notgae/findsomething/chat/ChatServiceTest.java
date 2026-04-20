@@ -5,6 +5,8 @@ import com.notgae.findsomething.chat.entity.ChatMessage;
 import com.notgae.findsomething.chat.entity.ChatRoom;
 import com.notgae.findsomething.chat.repository.ChatMessageRepository;
 import com.notgae.findsomething.chat.repository.ChatRoomRepository;
+import com.notgae.findsomething.chat.service.ChatCommandService;
+import com.notgae.findsomething.chat.service.ChatQueryService;
 import com.notgae.findsomething.marker.repository.MarkerRepository;
 import com.notgae.findsomething.marker.entity.UserMarker;
 import com.notgae.findsomething.member.Member;
@@ -32,7 +34,9 @@ import static org.mockito.Mockito.verify;
 class ChatServiceTest {
 
     @InjectMocks
-    private ChatService chatService;
+    private ChatCommandService chatCommandService;
+    @InjectMocks
+    private ChatQueryService chatQueryService;
 
     @Mock
     private ChatRoomRepository chatRoomRepository;
@@ -87,10 +91,10 @@ class ChatServiceTest {
                 .build();
 
         given(chatRoomRepository.findById(roomId)).willReturn(Optional.of(chatRoom));
-        given(chatMessageRepository.findByChatRoomIdOrderByCreatedAtAsc(roomId)).willReturn(List.of(message));
+        given(chatMessageRepository.findByChatRoomRawIdOrderByCreatedAtAsc(roomId)).willReturn(List.of(message));
 
         // when (문의자(id: 2L) 입장에서 조회 요청)
-        ChatDetailResponse response = chatService.getChatDetail(roomId, 2L);
+        ChatDetailResponse response = chatQueryService.getChatDetail(roomId, 2L);
 
         // then
         assertThat(response.getChatInfo().getMarkerName()).isEqualTo("잃어버린 지갑");
@@ -119,7 +123,7 @@ class ChatServiceTest {
         given(chatMessageRepository.save(any(ChatMessage.class))).willReturn(savedMessage);
 
         // when
-        ChatMessageResponse response = chatService.sendMessage(roomId, 2L, request);
+        ChatMessageResponse response = chatCommandService.sendMessage(roomId, 2L, request);
 
         // then
         verify(chatMessageRepository).save(any(ChatMessage.class));
