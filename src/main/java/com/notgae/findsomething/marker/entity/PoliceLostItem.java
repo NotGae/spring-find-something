@@ -3,6 +3,7 @@ package com.notgae.findsomething.marker.entity;
 import jakarta.persistence.*;
 import jakarta.xml.bind.annotation.XmlElement;
 import lombok.*;
+import org.springframework.data.domain.Persistable;
 
 @Entity
 @Getter
@@ -10,14 +11,13 @@ import lombok.*;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @AllArgsConstructor(access = AccessLevel.PRIVATE)
 @Table(name = "police_lost_items")
-public class PoliceLostItem {
+public class PoliceLostItem  implements Persistable<String> {
     @Id
     @Column(name = "atc_id", length = 100)
     private String atcId; // 경찰청에서 발급하는 고유 관리번호(atcId)를 PK로 사용
 
     private String prdtNm;
     private String fdSbjt;
-    private String depPlace;
     private String categoryName;
     private String fdYmd;
     private String fdFilePathImg;
@@ -30,4 +30,25 @@ public class PoliceLostItem {
     @Column(name = "police_station_id", insertable = false, updatable = false)
     private Long policeStationRawId;
 
+    @Builder.Default
+    @Transient // DB 컬럼으로 만들지 않음
+    private boolean isNew = true; // 처음 객체가 생성될 때는 무조건 '새로운 객체'로 취급
+
+    @Override
+    public String getId() {
+        return this.atcId;
+    }
+
+    @Override
+    public boolean isNew() {
+        return this.isNew; // JPA가 "이거 새 데이터야?" 물어볼 때 이 값을 반환
+    }
+
+    // DB에 INSERT 되기 직전, 또는 DB에서 SELECT로 데이터를 읽어온 직후에는
+    // 더 이상 '새로운 객체'가 아니므로 false로 변경
+    @PrePersist
+    @PostLoad
+    void markNotNew() {
+        this.isNew = false;
+    }
 }

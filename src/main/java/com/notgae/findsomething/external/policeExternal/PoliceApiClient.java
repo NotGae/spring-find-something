@@ -14,7 +14,7 @@ import org.springframework.web.client.RestClient;
 import java.io.StringReader;
 import java.net.URI;
 import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets; // ✅ 추가
+import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.List;
 
@@ -31,23 +31,28 @@ public class PoliceApiClient {
 
     private final RestClient restClient;
 
-    /**
-     * 주소(ADDR)로 습득물 조회
-     * @param address 예: "서울특별시 종로구"
-     */
+    // ✅ JAXBContext 싱글턴 (핵심)
+    private static final JAXBContext JAXB_CONTEXT;
+
+    static {
+        try {
+            JAXB_CONTEXT = JAXBContext.newInstance(PoliceApiResponse.class);
+        } catch (Exception e) {
+            throw new RuntimeException("JAXBContext 초기화 실패", e);
+        }
+    }
+
     public List<PoliceItemDto> fetchItemsByAddress(String address, int pageNo, int numOfRows) {
         try {
             String encodedAddress = URLEncoder.encode(address, StandardCharsets.UTF_8);
 
-            StringBuilder urlBuilder = new StringBuilder();
-            urlBuilder.append(baseUrl);
-            urlBuilder.append("?serviceKey=").append(serviceKey); // 이미 인코딩된 키 사용
-            urlBuilder.append("&ADDR=").append(encodedAddress);
-            urlBuilder.append("&numOfRows=").append(numOfRows);
-            urlBuilder.append("&pageNo=").append(pageNo);
+            String uriStr = baseUrl +
+                    "?serviceKey=" + serviceKey +
+                    "&DEP_PLACE=" + encodedAddress +
+                    "&numOfRows=" + numOfRows +
+                    "&pageNo=" + pageNo;
 
-            URI uri = URI.create(urlBuilder.toString());
-            log.info("URI: {}", uri);
+            URI uri = URI.create(uriStr);
 
             String xmlResponse = restClient.get()
                     .uri(uri)
@@ -65,8 +70,8 @@ public class PoliceApiClient {
 
     private List<PoliceItemDto> parseXml(String xml) {
         try {
-            JAXBContext context = JAXBContext.newInstance(PoliceApiResponse.class);
-            Unmarshaller unmarshaller = context.createUnmarshaller();
+            // ❗ Unmarshaller는 매번 생성 (thread-safe 아님)
+            Unmarshaller unmarshaller = JAXB_CONTEXT.createUnmarshaller();
 
             PoliceApiResponse response =
                     (PoliceApiResponse) unmarshaller.unmarshal(new StringReader(xml));

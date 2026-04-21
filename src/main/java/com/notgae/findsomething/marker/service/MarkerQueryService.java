@@ -11,10 +11,7 @@ import com.notgae.findsomething.marker.repository.UserMarkerRepository;
 import lombok.RequiredArgsConstructor;
 import org.locationtech.jts.geom.*;
 import org.springframework.cache.annotation.Cacheable;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -61,7 +58,7 @@ public class MarkerQueryService {
         int pageNumber = Math.max(page - 1, 0);
         Pageable pageable = PageRequest.of(pageNumber, size, Sort.by("fdYmd").descending());
 
-        Page<PoliceLostItem> items = policeLostItemRepository.findByPoliceStationRawId(policeStation.getId(), pageable);
+        Slice<PoliceLostItem> items = policeLostItemRepository.findByPoliceStationRawId(policeStation.getId(), pageable);
 
         return items.stream()
                 .map(item -> PoliceItemResponse.builder()

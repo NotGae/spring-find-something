@@ -1,11 +1,10 @@
-# 1. 사용할 베이스 이미지 (가볍고 빠른 Alpine Linux 기반의 Java 17 이미지)
-FROM eclipse-temurin:17-jdk-alpine
+FROM eclipse-temurin:17-jdk
 
 # 2. 도커 컨테이너 내부의 작업 디렉토리 설정
 WORKDIR /app
 
 # 3. 빌드된 JAR 파일의 위치를 변수로 설정
-ARG JAR_FILE=build/libs/*.jar
+ARG JAR_FILE=build/libs/*SNAPSHOT.jar
 
 # 4. 호스트(내 PC)의 JAR 파일을 도커 컨테이너 내부로 복사
 COPY ${JAR_FILE} app.jar

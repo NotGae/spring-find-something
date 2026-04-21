@@ -16,6 +16,8 @@ public class MarkerResponse {
     private String id;
     private Position position;
     private String name;
+    private String tel;
+    private String lastSyncedAt;
     private String type; // "user" 또는 "police"
     private String category;
     private ItemInfoResponse itemInfo; // UserMarker 전용 필드
@@ -39,11 +41,13 @@ public class MarkerResponse {
             builder.type("user")
                     .category(userMarker.getCategory().getDescription())
                     .itemInfo(ItemInfoResponse.fromEntity(userMarker));
-        } else if (entity instanceof PoliceStationMarker) {
+        } else if (entity instanceof PoliceStationMarker policeMarker) {
             // 경찰서 마커일 경우 (분실물 리스트는 지연 로딩을 위해 제외)
-            builder.type("police");
+            builder.type("police")
+                    .tel(policeMarker.getTel())
+                    .lastSyncedAt(policeMarker.getLastSyncedAt() != null ?
+                            policeMarker.getLastSyncedAt().toString() : null);
         }
-
         return builder.build();
     }
 }

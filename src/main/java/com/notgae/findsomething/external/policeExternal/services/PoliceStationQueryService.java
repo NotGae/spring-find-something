@@ -50,19 +50,18 @@ public class PoliceStationQueryService {
         PoliceStationMarker station = policeStationMarkerRepository.findById(stationId)
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 경찰서입니다."));
 
-//        log.info("======== [경찰서 마커 조회 디버깅] ========");
-//        log.info("1. ID: {}", station.getId());
-//        log.info("2. Name (부모필드): {}", station.getName());
-//        log.info("3. Address (부모필드): {}", station.getAddress());
-//        log.info("4. Sido (부모필드): {}", station.getSido());
-//        log.info("5. Sigungu (부모필드): {}", station.getSigungu());
-//        log.info("6. Type (자식필드): {}", station.getType());
-//        log.info("7. Tel (자식필드): {}", station.getTel());
-//        log.info("=========================================");
+        log.info("======== [경찰서 마커 조회 디버깅] ========");
+        log.info("1. ID: {}", station.getId());
+        log.info("2. Name (부모필드): {}", station.getName());
+        log.info("3. Address (부모필드): {}", station.getAddress());
+        log.info("4. Sido (부모필드): {}", station.getSido());
+        log.info("5. Sigungu (부모필드): {}", station.getSigungu());
+        log.info("6. Type (자식필드): {}", station.getType());
+        log.info("7. Tel (자식필드): {}", station.getTel());
+        log.info("=========================================");
         // --- 순차적 재시도(Fallback) 로직 시작 ---
-        String address = station.getSigungu() + " " + station.getEupmyeondong();
 
-        List<PoliceItemDto> result = policeApiClient.fetchItemsByAddress(address, page, size);
+        List<PoliceItemDto> result = policeApiClient.fetchItemsByAddress(station.getName(), page, size);
 
         return result;
     }

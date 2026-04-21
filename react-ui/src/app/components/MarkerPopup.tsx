@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { motion } from "motion/react";
-import { X, ChevronLeft, ChevronRight, MessageSquare, ImageOff } from "lucide-react";
-import { useNavigate } from "react-router-dom"; // react-router-dom을 사용하신다면 변경 확인
+import { X, ChevronLeft, ChevronRight, MessageSquare, ImageOff, Phone } from "lucide-react"; // 🌟 Phone 아이콘 추가
+import { useNavigate } from "react-router-dom";
 import api from "../utils/axiosInstance";
 
 interface LostItem {
@@ -23,6 +23,8 @@ interface MarkerData {
   type: "police" | "user";
   category?: string;
   itemInfo?: LostItem;
+  lastSyncedAt?: string;
+  tel?: string; // 🌟 DB에서 받아올 전화번호 필드 추가
 }
 
 interface MarkerPopupProps {
@@ -43,45 +45,63 @@ export default function MarkerPopup({ marker, onClose }: MarkerPopupProps) {
 
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
 
-  // 🌟 실제 서버 연동 무한 스크롤을 위한 상태들
+  // 무한 스크롤을 위한 상태들
   const [displayedItems, setDisplayedItems] = useState<LostItem[]>([]);
   const [page, setPage] = useState(1);
   const [isLoading, setIsLoading] = useState(false);
   const [hasMore, setHasMore] = useState(true);
   const loaderRef = useRef<HTMLDivElement>(null);
 
-  // 🌟 핵심 1: 찰나의 틈도 허용하지 않는 동기적 잠금장치 (Strict Mode 방어)
+  // 동기화 버튼(On-Demand)을 위한 상태
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [isSyncedToday, setIsSyncedToday] = useState(false);
+  const [lastSynced, setLastSynced] = useState<string | undefined>(marker.lastSyncedAt);
+
+  // 찰나의 틈도 허용하지 않는 동기적 잠금장치 (Strict Mode 방어)
   const isFetchingRef = useRef(false);
 
   const ITEMS_PER_PAGE = 30;
 
-  // 🌟 백엔드에서 페이징된 데이터를 가져오는 함수
+  // 🌟 경찰서/지구대/파출소 판별 및 전화번호 반환 로직
+  const getPhoneNumber = () => {
+    if (marker.type !== "police") return "";
+
+    // 이름에 지구대, 파출소, 치안센터가 포함되어 있고 tel 데이터가 존재하면 해당 번호 반환
+    if (
+      (marker.name.includes("지구대") || marker.name.includes("파출소") || marker.name.includes("치안센터")) &&
+      marker.tel
+    ) {
+      return marker.tel;
+    }
+
+    // 경찰서이거나 전화번호 정보가 없으면 무조건 112
+    return "112";
+  };
+
+  const phoneNumber = getPhoneNumber();
+
+  // 백엔드에서 페이징된 데이터를 가져오는 함수
   const fetchPoliceItems = useCallback(async (pageNumber: number) => {
-    // 문이 잠겨있으면 즉시 돌아감
     if (isFetchingRef.current) return;
 
-    isFetchingRef.current = true; // 즉시 문 잠금
+    isFetchingRef.current = true;
     setIsLoading(true);
 
     try {
-      // 백엔드 페이징 API 호출
       const response = await api.get(`/api/markers/police/${marker.id}/items`, {
         params: {
           page: pageNumber,
           size: ITEMS_PER_PAGE
         },
-        // 경찰서 데이터 조회는 오래 걸릴 수 있으므로 15초 넉넉하게 대기
         timeout: 15000
       });
 
-      // Spring Data JPA의 Page 객체 형태({ content: [...], last: boolean }) 또는 일반 리스트 형태 대응
       const newItems = response.data.items || response.data.content || response.data || [];
       const isLastPage = response.data.last ?? (newItems.length < ITEMS_PER_PAGE);
 
       setDisplayedItems((prev) => {
         if (pageNumber === 1) return newItems;
 
-        // 🌟 핵심 2: 백엔드에서 중복 데이터가 오더라도 무시하는 2중 방어막
         const prevIds = new Set(prev.map((item) => item.id));
         const uniqueNewItems = newItems.filter((item: LostItem) => !prevIds.has(item.id));
 
@@ -89,37 +109,35 @@ export default function MarkerPopup({ marker, onClose }: MarkerPopupProps) {
       });
 
       setPage(pageNumber);
-      setHasMore(!isLastPage); // 마지막 페이지가 아니면 더 불러올 수 있음
+      setHasMore(!isLastPage);
 
     } catch (error) {
       console.error("경찰서 분실물 데이터를 불러오는데 실패했습니다.", error);
       if (pageNumber === 1) setDisplayedItems([]);
       setHasMore(false);
     } finally {
-      // 모든 작업이 끝나면 문 잠금 해제
       isFetchingRef.current = false;
       setIsLoading(false);
     }
-  }, [marker.id]); // 의존성 배열에서 isLoading 제거
+  }, [marker.id]);
 
-  // 🌟 경찰서 마커 클릭 시(혹은 마커가 변경될 때) 초기화 및 첫 페이지 호출
+  // 마커 초기화 시 호출
   useEffect(() => {
     if (marker.type === "police") {
       setDisplayedItems([]);
       setPage(1);
       setHasMore(true);
+      setIsSyncedToday(false); // 다른 경찰서 클릭 시 동기화 버튼 상태도 초기화
       fetchPoliceItems(1);
     }
-  }, [marker.id, fetchPoliceItems]); // marker.id가 바뀔 때만 실행되도록 분리
+  }, [marker.id, fetchPoliceItems]);
 
-  // 🌟 무한 스크롤 Observer
+  // 무한 스크롤 Observer
   useEffect(() => {
-    // 🌟 핵심 3: displayedItems.length === 0 일 때는 옵저버 작동 차단!
     if (marker.type !== "police" || isLoading || !hasMore || displayedItems.length === 0) return;
 
     const observer = new IntersectionObserver(
       (entries) => {
-        // 로더(바닥)가 화면에 보이면 다음 페이지 호출
         if (entries[0].isIntersecting) {
           fetchPoliceItems(page + 1);
         }
@@ -134,6 +152,37 @@ export default function MarkerPopup({ marker, onClose }: MarkerPopupProps) {
     return () => observer.disconnect();
   }, [hasMore, page, isLoading, marker.type, fetchPoliceItems, displayedItems.length]);
 
+  // 사용자 요청(On-Demand) 동기화 핸들러
+  const handleSyncClick = async () => {
+    setIsSyncing(true);
+
+    try {
+      const response = await api.post(`/api/police-stations/${marker.id}/sync`);
+
+      alert(`✅ ${response.data}`);
+      setIsSyncedToday(true);
+
+      const now = new Date();
+      const formattedDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      setLastSynced(formattedDate);
+
+      setDisplayedItems([]);
+      setPage(1);
+      setHasMore(true);
+      fetchPoliceItems(1);
+
+    } catch (error: any) {
+      if (error.response && error.response.status === 400) {
+        alert(`ℹ️ ${error.response.data}`);
+        setIsSyncedToday(true);
+      } else {
+        alert("🚨 서버와 통신 중 오류가 발생했습니다. 잠시 후 다시 시도해주세요.");
+      }
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
   const handleChatClick = async (item: LostItem) => {
     try {
       const response = await api.post('/api/chats', {
@@ -141,11 +190,8 @@ export default function MarkerPopup({ marker, onClose }: MarkerPopupProps) {
         userId: item.itemInfo ? item.itemInfo.userId : item.userId
       });
 
-      // 🌟 백엔드 응답 키값이 chatId, id, chatRoomId 중 무엇이든 다 잡아냅니다.
-      // 만약 response.data 자체가 문자열 ID라면 그것을 그대로 씁니다.
       const chatId = response.data.chatId || response.data.id || response.data.chatRoomId || response.data;
 
-      // 🌟 방어 로직: ID를 못 찾았으면 이동하지 않고 경고창을 띄웁니다.
       if (!chatId || chatId === "undefined") {
         alert("채팅방 ID를 확인할 수 없습니다. 콘솔(F12)을 확인해 주세요.");
         return;
@@ -184,7 +230,22 @@ export default function MarkerPopup({ marker, onClose }: MarkerPopupProps) {
       >
         {/* 헤더 */}
         <div className="flex items-center justify-between p-4 border-b shrink-0">
-          <h2 className="text-lg font-bold">{marker.name}</h2>
+          {/* 🌟 마커 이름과 전화걸기 버튼을 나란히 배치 */}
+          <div className="flex items-center gap-3">
+            <h2 className="text-lg font-bold">{marker.name}</h2>
+            {marker.type === "police" && (
+              <a
+                href={`tel:${phoneNumber}`}
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-green-50 text-green-700 rounded-full text-sm font-medium hover:bg-green-100 transition-colors shadow-sm"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <Phone className="w-3.5 h-3.5" />
+                {/* 🌟 "전화하기" 대신 실제 전화번호가 바로 출력되도록 수정 */}
+                {phoneNumber}
+              </a>
+            )}
+          </div>
+
           <button
             onClick={onClose}
             className="p-1 hover:bg-gray-100 rounded-full transition-colors"
@@ -196,12 +257,45 @@ export default function MarkerPopup({ marker, onClose }: MarkerPopupProps) {
         {/* 콘텐츠 영역 */}
         <div className="overflow-y-auto flex-1">
           {marker.type === "police" ? (
-            // 경찰서 마커 - 분실물 목록 (서버 연동형 무한 스크롤)
             <div className="p-4">
+
+              {/* 최신 분실물 가져오기 버튼 영역 */}
+              <div className="mb-4 flex justify-end">
+                <div className="flex flex-col items-end">
+                  <button
+                    onClick={handleSyncClick}
+                    disabled={isSyncing || isSyncedToday}
+                    className={`px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 transition-colors ${
+                      isSyncedToday
+                        ? "bg-gray-100 text-gray-500 cursor-not-allowed"
+                        : "bg-blue-50 text-blue-600 hover:bg-blue-100"
+                    }`}
+                  >
+                    {isSyncing ? (
+                      <>
+                        <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-600"></div>
+                        가져오는 중...
+                      </>
+                    ) : isSyncedToday ? (
+                      "✨ 오늘 최신화 완료"
+                    ) : (
+                      "🔄 최신 분실물 가져오기"
+                    )}
+                  </button>
+                  <div className="text-xs text-gray-500 mt-2 flex items-center gap-1">
+                    <span>마지막 업데이트:</span>
+                    <span className="font-medium text-gray-700">
+                      {lastSynced ? lastSynced.replace("T", " ").substring(0, 16) : "기록 없음"}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* 경찰서 마커 - 분실물 목록 */}
               <div className="grid gap-3">
                 {displayedItems.map((item, index) => (
                   <div
-                    key={`${item.id}-${index}`} // 🌟 중복 데이터가 와도 터지지 않도록 index 조합 방어
+                    key={`${item.id}-${index}`}
                     className="flex gap-3 p-3 border rounded-lg hover:bg-gray-50 transition-colors"
                   >
                     {item.images && item.images.length > 0 ? (
@@ -231,7 +325,7 @@ export default function MarkerPopup({ marker, onClose }: MarkerPopupProps) {
                 ))}
               </div>
 
-              {/* 무한 스크롤 로더 (화면에 보이면 fetch 로직 실행됨) */}
+              {/* 무한 스크롤 로더 */}
               <div ref={loaderRef} className="flex justify-center py-6">
                 {isLoading && (
                   <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
@@ -239,7 +333,7 @@ export default function MarkerPopup({ marker, onClose }: MarkerPopupProps) {
                 {!hasMore && displayedItems.length > 0 && (
                   <div className="text-sm text-gray-500">모든 항목을 불러왔습니다</div>
                 )}
-                {!hasMore && displayedItems.length === 0 && (
+                {!hasMore && displayedItems.length === 0 && !isLoading && (
                   <div className="text-sm text-gray-500">보관 중인 분실물이 없습니다.</div>
                 )}
               </div>
@@ -318,7 +412,6 @@ export default function MarkerPopup({ marker, onClose }: MarkerPopupProps) {
                     <div className="text-gray-800">{marker.itemInfo.displayName}</div>
                   </div>
 
-                  {/* 🌟 조건부 렌더링: 내 마커일 때는 채팅 버튼 숨김 처리 */}
                   {!isMyMarker ? (
                     <button
                       onClick={() => handleChatClick(marker.itemInfo!)}
@@ -332,7 +425,6 @@ export default function MarkerPopup({ marker, onClose }: MarkerPopupProps) {
                       내가 등록한 분실물
                     </div>
                   )}
-
                 </div>
               </div>
             )
