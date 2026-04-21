@@ -8,6 +8,9 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.List;
+import java.util.Set;
+
 public interface PoliceLostItemRepository extends JpaRepository<PoliceLostItem, String> {
     Page<PoliceLostItem> findByPoliceStationRawId(Long policeStationId, Pageable pageable);
 
@@ -16,4 +19,7 @@ public interface PoliceLostItemRepository extends JpaRepository<PoliceLostItem, 
     void deleteOldItems(@Param("thresholdDate") String thresholdDate);
 
     boolean existsByAtcId(String actId);
+
+    @Query("SELECT p.atcId FROM PoliceLostItem p WHERE p.atcId IN :ids")
+    Set<String> findExistingIdsIn(@Param("ids") List<String> ids);
 }

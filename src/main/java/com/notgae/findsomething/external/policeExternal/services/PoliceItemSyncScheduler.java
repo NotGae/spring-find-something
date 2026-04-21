@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -47,7 +48,7 @@ public class PoliceItemSyncScheduler {
         log.info("경찰청 분실물 DB 동기화 배치를 시작합니다.");
 
         List<PoliceStationMarker> policeStations = policeStationMarkerRepository.findAllPoliceStations();
-        ExecutorService executor = Executors.newFixedThreadPool(5);
+        ExecutorService executor = Executors.newFixedThreadPool(10);
 
         List<CompletableFuture<Void>> futures = policeStations.stream()
                 .map(station -> CompletableFuture.runAsync(() -> {
@@ -63,7 +64,7 @@ public class PoliceItemSyncScheduler {
 
     private void processStation(PoliceStationMarker station) {
         try {
-            int page = 1;
+            int page = 0;
             int size = 100;
             String thresholdDate = LocalDate.now().minusYears(1).toString();
 
@@ -74,17 +75,29 @@ public class PoliceItemSyncScheduler {
                     break;
                 }
 
+                // 1. 유효한 날짜의 데이터만 필터링 (1년 이내)
+                List<PoliceItemDto> validItems = apiItems.stream()
+                        .filter(dto -> {
+                            String fdYmd = dto.getFdYmd() != null ? dto.getFdYmd() : "";
+                            return fdYmd.isEmpty() || fdYmd.compareTo(thresholdDate) >= 0;
+                        })
+                        .toList();
+
+                if (validItems.isEmpty()) {
+                    break; // 유효한 데이터가 없으면 종료
+                }
+
+                // 🌟 최적화 1: DB에서 100개의 ID를 '단 한 번의 쿼리'로 존재하는지 싹 긁어옵니다.
+                List<String> incomingIds = validItems.stream().map(PoliceItemDto::getAtcId).toList();
+                Set<String> existingIds = policeLostItemRepository.findExistingIdsIn(incomingIds);
+
                 int newlySavedCount = 0;
 
-                for (PoliceItemDto dto : apiItems) {
-                    String fdYmd = dto.getFdYmd() != null ? dto.getFdYmd() : "";
+                // 2. 중복되지 않은 새 데이터만 Kafka로 전송
+                for (PoliceItemDto dto : validItems) {
+                    if (!existingIds.contains(dto.getAtcId())) { // 🌟 메모리(Set)에서 즉시 확인! (DB 안 감)
 
-                    if (!fdYmd.isEmpty() && fdYmd.compareTo(thresholdDate) < 0) {
-                        continue;
-                    }
-
-                    // 🌟 최적화를 위해 DB에 있는지 확인만 하고, 실제 저장은 Kafka로 넘김
-                    if (!policeLostItemRepository.existsById(dto.getAtcId())) {
+                        String fdYmd = dto.getFdYmd() != null ? dto.getFdYmd() : "";
 
                         PoliceItemKafkaDto kafkaDto = PoliceItemKafkaDto.builder()
                                 .atcId(dto.getAtcId())
@@ -97,8 +110,13 @@ public class PoliceItemSyncScheduler {
                                 .policeStationId(station.getId())
                                 .build();
 
-                        // DB save() 대신 Kafka Topic으로 던지기
-                        kafkaTemplate.send("police-data-topic", kafkaDto);
+                        // 🌟 최적화 2: Kafka 전송을 완전히 비동기로 흘려보냄 (콜백만 달아둠)
+                        kafkaTemplate.send("police-data-topic", kafkaDto).whenComplete((result, ex) -> {
+                            if (ex != null) {
+                                log.error("Kafka 전송 실패 (atcId: {}): {}", kafkaDto.getAtcId(), ex.getMessage());
+                            }
+                        });
+
                         newlySavedCount++;
                     }
                 }
@@ -112,7 +130,7 @@ public class PoliceItemSyncScheduler {
                     break;
                 } else {
                     page++;
-                    Thread.sleep(300);
+                    Thread.sleep(300); // API Rate Limit 방지
                 }
             }
             Thread.sleep(500);
