@@ -8,6 +8,9 @@ import com.notgae.findsomething.marker.repository.PoliceStationMarkerRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.locationtech.jts.geom.Coordinate;
+import org.locationtech.jts.geom.GeometryFactory;
+import org.locationtech.jts.geom.Point;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -43,11 +46,20 @@ class PoliceSyncIntegrationTest {
         // 테스트 전 DB 초기화 (기존 데이터 삭제)
         policeLostItemRepository.deleteAllInBatch();
 
-        // 외래키(경찰서) 매핑을 위해 가짜 경찰서 데이터 1개 강제 생성 (또는 기존 DB 1번 ID 사용)
+        // 🌟 PostGIS 공간 데이터(Point) 가짜 객체 생성 (SRID 4326 세팅)
+        GeometryFactory geometryFactory = new GeometryFactory();
+        Point dummyLocation = geometryFactory.createPoint(new Coordinate(126.9780, 37.5665)); // 경도, 위도
+        dummyLocation.setSRID(4326);
+
+        // 외래키(경찰서) 매핑을 위해 가짜 경찰서 데이터 1개 강제 생성
         PoliceStationMarker station = PoliceStationMarker.builder()
                 .name("테스트파출소")
                 .address("테스트 주소")
+                .latitude(37.5665)         // 🌟 NOT NULL 에러 방지용 가짜 위도
+                .longitude(126.9780)        // 🌟 NOT NULL 에러 방지용 가짜 경도
+                .location(dummyLocation)    // 🌟 NOT NULL 에러 방지용 가짜 공간 데이터
                 .build();
+
         testStationId = policeStationMarkerRepository.save(station).getId();
     }
 
