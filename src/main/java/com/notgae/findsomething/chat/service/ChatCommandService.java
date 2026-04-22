@@ -35,9 +35,14 @@ public class ChatCommandService {
     private final KafkaTemplate<String, Object> kafkaTemplate;
 
     public String createChatRoom(ChatRoomRequest request, Long currentUserId) {
-        UserMarker targetMarker = (UserMarker) markerRepository.findById(request.getMarkerId())
+        var markerEntity = markerRepository.findById(request.getMarkerId())
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 분실물입니다."));
 
+        if (!(markerEntity instanceof UserMarker targetMarker)) {
+            throw new IllegalArgumentException("유저가 등록한 분실물에만 채팅을 걸 수 있습니다.");
+        }
+
+        // 아래 로직은 기존과 동일하게 유지!
         if (!targetMarker.getUser().getId().equals(request.getUserId())) {
             throw new IllegalArgumentException("잘못된 요청입니다. (물건 주인 정보가 일치하지 않습니다.)");
         }
@@ -62,12 +67,10 @@ public class ChatCommandService {
         return chatRoomRepository.save(newRoom).getId();
     }
 
-    public ChatMessageResponse sendMessage(String chatRoomId, Long senderId, ChatMessageRequest request) {
-        ChatRoom room = chatRoomRepository.findById(chatRoomId)
-                .orElseThrow(() -> new IllegalArgumentException("채팅방이 없습니다."));
+    public ChatMessageResponse sendMessage(Long senderId, String senderDisplayName, ChatMessageRequest request) {
+        String chatRoomId = request.getChatRoomId();
+        Member sender = memberRepository.getReferenceById(senderId);
 
-        Member sender = memberRepository.findById(senderId)
-                .orElseThrow(() -> new IllegalArgumentException("유저정보가 없습니다."));
         String content = request.getContent();
         String imageUrl = request.getImageUrl();
         LocalDateTime now = LocalDateTime.now();
@@ -83,12 +86,11 @@ public class ChatCommandService {
                 .tempMessageId(tempMessageId)
                 .build();
 
-        kafkaTemplate.send("chat-message-topic", eventDto);
-
+        kafkaTemplate.send("chat-message-topic", chatRoomId, eventDto);
         ChatDetailResponse.MessageResponse wsMessage = ChatDetailResponse.MessageResponse.builder()
                 .id(tempMessageId)
                 .senderId(sender.getId())
-                .senderName(sender.getDisplayName())
+                .senderName(senderDisplayName)
                 .content(content)
                 .imageUrl(imageUrl)
                 .timestamp(now)
@@ -100,16 +102,5 @@ public class ChatCommandService {
                 .messageId(tempMessageId)
                 .timestamp(now)
                 .build();
-    }
-
-    public void resetUnreadCount(String chatRoomId, Long currentUserId) {
-        log.info("[Query] chatRoomRepository.findById 호출 - chatRoomId: {}", chatRoomId);
-        ChatRoom room = chatRoomRepository.findById(chatRoomId)
-                .orElseThrow(() -> new IllegalArgumentException("채팅방이 없습니다."));
-
-        if (!room.getOwner().getId().equals(currentUserId) && !room.getInquirer().getId().equals(currentUserId)) {
-            throw new IllegalArgumentException("해당 채팅방에 접근할 권한이 없습니다.");
-        }
-        room.resetUnreadCount(currentUserId);
     }
 }

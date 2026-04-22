@@ -36,7 +36,6 @@ public class ChatMessage {
     @Column(columnDefinition = "TEXT")
     private String content;
 
-    // 프론트엔드 ChatPage.tsx를 보니 이미지 전송 기능이 있습니다!
     private String imageUrl;
 
     @CreatedDate

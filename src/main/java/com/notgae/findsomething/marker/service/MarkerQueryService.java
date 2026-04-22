@@ -7,6 +7,7 @@ import com.notgae.findsomething.marker.entity.PoliceStationMarker;
 import com.notgae.findsomething.marker.entity.UserMarker;
 import com.notgae.findsomething.marker.repository.MarkerRepository;
 import com.notgae.findsomething.marker.repository.PoliceLostItemRepository;
+import com.notgae.findsomething.marker.repository.PoliceStationMarkerRepository;
 import com.notgae.findsomething.marker.repository.UserMarkerRepository;
 import lombok.RequiredArgsConstructor;
 import org.locationtech.jts.geom.*;
@@ -26,6 +27,7 @@ public class MarkerQueryService {
 
     private final MarkerRepository markerRepository;
     private final UserMarkerRepository userMarkerRepository;
+    private final PoliceStationMarkerRepository policeStationMarkerRepository;
     private final PoliceLostItemRepository policeLostItemRepository;
 
     public List<MarkerResponse> getMarkersWithinBounds(double swLat, double swLng, double neLat, double neLng) {
@@ -48,7 +50,7 @@ public class MarkerQueryService {
 
     @Cacheable(value = "policeItems", key = "#markerId + '-' + #page")
     public List<PoliceItemResponse> getPoliceItems(Long markerId, int page, int size) {
-        BaseMapEntity entity = markerRepository.findById(markerId)
+        BaseMapEntity entity = policeStationMarkerRepository.findById(markerId)
                 .orElseThrow(() -> new IllegalArgumentException("해당 마커를 찾을 수 없습니다."));
 
         if (!(entity instanceof PoliceStationMarker policeStation)) {

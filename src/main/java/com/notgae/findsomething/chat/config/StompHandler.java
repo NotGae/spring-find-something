@@ -1,6 +1,8 @@
 package com.notgae.findsomething.chat.config;
 
 import com.notgae.findsomething.auth.jwt.JwtProvider;
+import com.notgae.findsomething.chat.repository.ChatRoomRepository;
+import com.notgae.findsomething.member.dtos.MemberDetails;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.messaging.Message;
@@ -19,6 +21,7 @@ import org.springframework.stereotype.Component;
 public class StompHandler implements ChannelInterceptor {
 
     private final JwtProvider jwtProvider;
+    private final ChatRoomRepository chatRoomRepository;
 
     @Override
     public Message<?> preSend(Message<?> message, MessageChannel channel) {
@@ -46,6 +49,27 @@ public class StompHandler implements ChannelInterceptor {
             } else {
                 log.error("웹소켓 연결 실패: Authorization 헤더가 없습니다.");
                 throw new IllegalArgumentException("인증 정보가 없습니다.");
+            }
+        }
+        else if (StompCommand.SUBSCRIBE.equals(accessor.getCommand())) {
+            String destination = accessor.getDestination(); // 예: /sub/chats/7dd9...
+
+            if (destination != null && destination.startsWith("/sub/chats/")) {
+                String roomId = destination.substring("/sub/chats/".length());
+                Authentication authentication = (Authentication) accessor.getUser();
+
+                if (authentication == null) {
+                    throw new IllegalArgumentException("인증 정보가 없습니다.");
+                }
+
+                MemberDetails memberDetails = (MemberDetails) authentication.getPrincipal();
+                Long currentUserId = memberDetails.getId();
+                // 💡 성능을 위해 DB를 찌르거나 Redis에서 권한을 확인해야 합니다.
+                // chatRoomRepository.existsByIdAndParticipantId(roomId, currentUserId) 같은 쿼리 필요
+                if (!chatRoomRepository.isParticipant(roomId, currentUserId)) {
+                    log.warn("권한 없는 사용자의 채팅방 구독 시도 - userId: {}, roomId: {}", currentUserId, roomId);
+                    throw new IllegalArgumentException("이 채팅방을 구독할 권한이 없습니다.");
+                }
             }
         }
         return message;

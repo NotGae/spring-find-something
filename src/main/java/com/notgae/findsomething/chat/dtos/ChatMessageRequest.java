@@ -10,6 +10,7 @@ import lombok.Getter;
 @Builder
 @AllArgsConstructor
 public class ChatMessageRequest {
+    private String chatRoomId;
     private String content;
     private String imageUrl;
 }

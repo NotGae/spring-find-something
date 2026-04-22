@@ -37,19 +37,6 @@ export default function ChatPage() {
   const currentUserId = currentUser?.id;
   const token = localStorage.getItem("token");
 
-  const markAsRead = async (signal?: AbortSignal) => {
-    try {
-      // axios.patch는 두 번째 인자가 data, 세 번째 인자가 config입니다.
-      await api.patch(`/api/chats/${chatId}/read`, {}, { signal });
-    } catch (error: any) {
-      // 취소된 요청은 에러 무시
-      if (axios.isCancel(error) || error.name === 'CanceledError' || error.message === 'canceled') {
-        return;
-      }
-      console.error("메시지 읽음 처리 실패", error);
-    }
-  };
-
 
   useEffect(() => {
     // 🌟 중복 요청 취소를 위한 AbortController 생성
@@ -59,11 +46,6 @@ export default function ChatPage() {
     if (chatId && chatId !== "undefined") {
       loadChatData(abortController.signal);
       connectWebSocket();
-
-      if (!isMarked) {
-        markAsRead(abortController.signal);
-        isMarked = true;
-      }
     }
 
     return () => {
@@ -143,10 +125,6 @@ export default function ChatPage() {
           };
 
           setMessages((prev) => [...prev, newMsg]);
-
-          if (String(receivedMsg.senderId) !== String(currentUserId)) {
-            markAsRead();
-          }
         });
       },
       onStompError: (frame) => {
@@ -166,7 +144,8 @@ export default function ChatPage() {
     setNewMessage("");
 
     try {
-      await api.post(`/api/chats/${chatId}/messages`, {
+      await api.post(`/api/chats/chat/messages`, {
+        chatRoomId: chatId,
         content: messageText,
         imageUrl: null
       });
@@ -196,7 +175,8 @@ export default function ChatPage() {
 
       const finalImageUrl = presignedUrl.split("?")[0];
 
-      await api.post(`/api/chats/${chatId}/messages`, {
+      await api.post(`/api/chats/chat/messages`, {
+        chatRoomId: chatId,
         content: "",
         imageUrl: finalImageUrl
       });

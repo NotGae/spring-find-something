@@ -49,15 +49,17 @@ public class ChatRoom {
     @CreatedDate
     private LocalDateTime createdAt;
 
-    public void updateLastMessage(String message, LocalDateTime time, Long senderId) {
+    public void updateLastMessage(String message, LocalDateTime time, Long senderId, boolean isOtherUserPresent) {
         this.lastMessage = message;
         this.lastMessageTime = time;
 
         // 보낸 사람이 주인이면 문의자의 안읽음 카운트 증가, 반대면 주인의 카운트 증가
-        if (this.owner.getId().equals(senderId)) {
-            this.inquirerUnreadCount++;
-        } else {
-            this.ownerUnreadCount++;
+        if (!isOtherUserPresent) {
+            if (this.owner.getId().equals(senderId)) {
+                this.inquirerUnreadCount++;
+            } else {
+                this.ownerUnreadCount++;
+            }
         }
     }
 

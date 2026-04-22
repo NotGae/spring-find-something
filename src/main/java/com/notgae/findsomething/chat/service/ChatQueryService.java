@@ -23,6 +23,7 @@ public class ChatQueryService {
     private final ChatRoomRepository chatRoomRepository;
     private final ChatMessageRepository chatMessageRepository;
 
+    @Transactional
     public ChatDetailResponse getChatDetail(String chatRoomId, Long currentUserId) {
 
         log.info("[Query] chatRoomRepository.findChatRoomDetailById 호출 - chatRoomId: {}", chatRoomId);
@@ -55,6 +56,8 @@ public class ChatQueryService {
                         .build())
                 .toList();
 
+        room.resetUnreadCount(currentUserId);
+
         return ChatDetailResponse.builder()
                 .chatInfo(chatInfo)
                 .messages(messageResponses)
@@ -64,7 +67,7 @@ public class ChatQueryService {
     public List<ChatRoomResponse> getMyChatRooms(Long userId) {
 
         log.info("[Query] chatRoomRepository.findMyChatRooms 호출 - userId: {}", userId);
-        List<ChatRoom> chatRooms = chatRoomRepository.findMyChatRooms(userId);
+        List<ChatRoom> chatRooms = chatRoomRepository.findChatRoomsByUserId(userId);
 
         return chatRooms.stream().map(room -> {
             String imageUrl = null;

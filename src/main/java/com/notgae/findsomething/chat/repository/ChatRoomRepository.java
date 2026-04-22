@@ -20,22 +20,23 @@ import java.util.Optional;
 //private Long unreadCount;
 
 public interface ChatRoomRepository extends JpaRepository<ChatRoom, String> {
-    @Query("SELECT DISTINCT c FROM ChatRoom c " +
-            "JOIN FETCH c.marker m " +
-            "LEFT JOIN FETCH m.images " +
-            "JOIN FETCH c.owner o " +
-            "JOIN FETCH c.inquirer i " +
-            "WHERE o.id = :userId OR i.id = :userId " +
-            "ORDER BY c.lastMessageTime DESC")
-    List<ChatRoom> findMyChatRooms(@Param("userId") Long userId);
+    @Query("SELECT cr FROM ChatRoom cr " +
+            "JOIN FETCH cr.marker m " +
+            "JOIN FETCH cr.owner " +
+            "JOIN FETCH cr.inquirer " +
+            "WHERE cr.owner.id = :userId OR cr.inquirer.id = :userId " +
+            "ORDER BY cr.lastMessageTime DESC")
+    List<ChatRoom> findChatRoomsByUserId(@Param("userId") Long userId);
 
     Optional<ChatRoom> findByMarkerIdAndInquirerId(Long markerId, Long inquirerId);
 
     @Query("SELECT c FROM ChatRoom c " +
             "JOIN FETCH c.marker m " +
-            "LEFT JOIN FETCH m.images " +
             "JOIN FETCH c.owner " +
             "JOIN FETCH c.inquirer " +
             "WHERE c.id = :chatRoomId")
     Optional<ChatRoom> findChatRoomDetailById(@Param("chatRoomId") String chatRoomId);
+
+    @Query("SELECT COUNT(c) > 0 FROM ChatRoom c WHERE c.id = :roomId AND (c.owner.id = :userId OR c.inquirer.id = :userId)")
+    boolean isParticipant(@Param("roomId") String roomId, @Param("userId") Long userId);
 }

@@ -33,7 +33,7 @@ public class PoliceStationSyncService {
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd");
 
     @Transactional
-    @CacheEvict(value = "policeItems", key = "#stationId")
+    // redisTemplate로 직접 해당 stationId + page들 전부 캐시 초기화.
     public String syncSingleStation(Long stationId) {
 
         // 1. "하루에 한 번" 제한 확인 (Redis)
@@ -95,6 +95,12 @@ public class PoliceStationSyncService {
 
         if (!newItemsToSave.isEmpty()) {
             policeLostItemRepository.saveAll(newItemsToSave);
+
+            Set<String> keysToDelete = redisTemplate.keys("policeItems::" + stationId + "-*");
+            if (keysToDelete != null && !keysToDelete.isEmpty()) {
+                redisTemplate.delete(keysToDelete);
+            }
+
             return "성공적으로 최신 분실물 " + newItemsToSave.size() + "건을 업데이트했습니다!";
         } else {
             return "현재 이 관서의 모든 최신 분실물이 이미 반영되어 있습니다.";

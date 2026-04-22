@@ -14,7 +14,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/chats")
 @RequiredArgsConstructor
-public class chatController {
+public class ChatController {
     private final ChatCommandService chatCommandService;
     private final ChatQueryService chatQueryService;
 
@@ -34,22 +34,12 @@ public class chatController {
         return ResponseEntity.ok(chatQueryService.getMyChatRooms(member.getId()));
     }
 
-    @PostMapping("/{chatRoomId}/messages")
+    @PostMapping("/chat/messages")
     public ResponseEntity<ChatMessageResponse> sendMessage(
-            @PathVariable String chatRoomId,
             @RequestBody ChatMessageRequest request,
             @AuthenticationPrincipal MemberDetails member) {
         // Long roomId, Long senderId, String content, String imageUrl
-        return ResponseEntity.ok(chatCommandService.sendMessage(chatRoomId, member.getId(), request));
-    }
-
-    @PatchMapping("/{chatRoomId}/read")
-    public ResponseEntity<Void> markAsRead(
-            @PathVariable String chatRoomId,
-            @AuthenticationPrincipal MemberDetails member) {
-
-        chatCommandService.resetUnreadCount(chatRoomId, member.getId());
-        return ResponseEntity.ok().build();
+        return ResponseEntity.ok(chatCommandService.sendMessage(member.getId(), member.getDisplayName(), request));
     }
 
 }
