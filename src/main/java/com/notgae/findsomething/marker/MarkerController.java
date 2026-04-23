@@ -39,12 +39,12 @@ public class MarkerController {
 
     // 2. 경찰서 보관 분실물 목록 조회 (경찰서 마커 클릭 시)
     @GetMapping("/police/{markerId}/items")
-    public ResponseEntity<Map<String, List<PoliceItemResponse>>> getPoliceItems(
+    public ResponseEntity<Map<String, SliceResponse>> getPoliceItems(
             @RequestParam(defaultValue = "1") int page, // 프론트엔드가 보낸 페이지 (0부터 시작)
             @RequestParam(defaultValue = "10") int size,
             @PathVariable("markerId") Long markerId
     ) {
-        List<PoliceItemResponse> items = markerQueryService.getPoliceItems(markerId , page, size);
+        SliceResponse items = markerQueryService.getPoliceItems(markerId , page, size);
         // 프론트엔드 명세서 구조 { "items": [...] } 에 맞게 리턴
         return ResponseEntity.ok(Map.of("items", items));
     }

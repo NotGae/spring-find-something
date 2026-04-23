@@ -96,8 +96,11 @@ export default function MarkerPopup({ marker, onClose }: MarkerPopupProps) {
         timeout: 15000
       });
 
-      const newItems = response.data.items || response.data.content || response.data || [];
-      const isLastPage = response.data.last ?? (newItems.length < ITEMS_PER_PAGE);
+      const responseData = response.data;
+      const sliceData = responseData.items || responseData;
+
+      const newItems = sliceData.content || sliceData || [];
+      const nextExists = sliceData.hasNext ?? (newItems.length === ITEMS_PER_PAGE);
 
       setDisplayedItems((prev) => {
         if (pageNumber === 1) return newItems;
@@ -109,7 +112,7 @@ export default function MarkerPopup({ marker, onClose }: MarkerPopupProps) {
       });
 
       setPage(pageNumber);
-      setHasMore(!isLastPage);
+      setHasMore(nextExists);
 
     } catch (error) {
       console.error("경찰서 분실물 데이터를 불러오는데 실패했습니다.", error);
@@ -190,7 +193,7 @@ export default function MarkerPopup({ marker, onClose }: MarkerPopupProps) {
         userId: item.itemInfo ? item.itemInfo.userId : item.userId
       });
 
-      const chatId = response.data.chatId || response.data.id || response.data.chatRoomId || response.data;
+      const chatId = response.data.chatRoomId;
 
       if (!chatId || chatId === "undefined") {
         alert("채팅방 ID를 확인할 수 없습니다. 콘솔(F12)을 확인해 주세요.");

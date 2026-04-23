@@ -49,7 +49,7 @@ public class MarkerQueryService {
     }
 
     @Cacheable(value = "policeItems", key = "#markerId + '-' + #page")
-    public List<PoliceItemResponse> getPoliceItems(Long markerId, int page, int size) {
+    public SliceResponse getPoliceItems(Long markerId, int page, int size) {
         BaseMapEntity entity = policeStationMarkerRepository.findById(markerId)
                 .orElseThrow(() -> new IllegalArgumentException("해당 마커를 찾을 수 없습니다."));
 
@@ -62,7 +62,7 @@ public class MarkerQueryService {
 
         Slice<PoliceLostItem> items = policeLostItemRepository.findByPoliceStationRawId(policeStation.getId(), pageable);
 
-        return items.stream()
+        List<PoliceItemResponse> responses = items.stream()
                 .map(item -> PoliceItemResponse.builder()
                         .id(item.getAtcId())
                         .name(item.getPrdtNm())
@@ -75,6 +75,8 @@ public class MarkerQueryService {
                         .location(policeStation.getName())
                         .build())
                 .collect(Collectors.toList());
+
+        return new SliceResponse<>(responses, items.hasNext());
     }
 
     @Cacheable(value = "myMarkers", key = "#memberId")

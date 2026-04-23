@@ -18,9 +18,11 @@ public class ChatController {
     private final ChatCommandService chatCommandService;
     private final ChatQueryService chatQueryService;
 
+    public record ChatRoomIdResponse(String chatRoomId) {}
+
     @PostMapping
-    public ResponseEntity<String> createChatRoom(@RequestBody ChatRoomRequest request, @AuthenticationPrincipal MemberDetails member) {
-        return ResponseEntity.ok(chatCommandService.createChatRoom(request, member.getId()));
+    public ResponseEntity<ChatRoomIdResponse> createChatRoom(@RequestBody ChatRoomRequest request, @AuthenticationPrincipal MemberDetails member) {
+        return ResponseEntity.ok(new ChatRoomIdResponse(chatCommandService.createChatRoom(request, member.getId())));
     }
 
     @GetMapping("/{chatRoomId}")
