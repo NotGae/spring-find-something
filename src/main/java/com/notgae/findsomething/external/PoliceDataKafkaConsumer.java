@@ -1,11 +1,10 @@
-package com.notgae.findsomething.marker.service;
+package com.notgae.findsomething.external;
 
 import com.notgae.findsomething.marker.dtos.PoliceItemKafkaDto;
 import com.notgae.findsomething.marker.entity.PoliceLostItem;
 import com.notgae.findsomething.marker.entity.PoliceStationMarker;
-// 💡 보다 명확한 PoliceStationMarkerRepository를 직접 주입받습니다.
-import com.notgae.findsomething.marker.repository.PoliceStationMarkerRepository;
 import com.notgae.findsomething.marker.repository.PoliceLostItemRepository;
+import com.notgae.findsomething.marker.repository.PoliceStationMarkerRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.kafka.annotation.KafkaListener;
@@ -24,7 +23,6 @@ import java.util.stream.Collectors;
 public class PoliceDataKafkaConsumer {
 
     private final PoliceLostItemRepository policeLostItemRepository;
-    // 💡 MarkerRepository 대신 PoliceStationMarkerRepository를 사용합니다.
     private final PoliceStationMarkerRepository policeStationMarkerRepository;
 
     @Transactional

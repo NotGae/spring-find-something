@@ -1,5 +1,6 @@
 package com.notgae.findsomething.external.policeExternal.services;
 
+import com.notgae.findsomething.external.policeExternal.PoliceApiClient;
 import com.notgae.findsomething.external.policeExternal.dtos.PoliceItemDto;
 import com.notgae.findsomething.marker.dtos.PoliceItemKafkaDto;
 import com.notgae.findsomething.marker.entity.PoliceStationMarker;
@@ -8,100 +9,134 @@ import com.notgae.findsomething.marker.repository.PoliceStationMarkerRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
-import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.context.event.EventListener;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
-import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
-import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class PoliceItemSyncScheduler {
+    // 🌟 API 요청 파라미터에 쓸 날짜 형식 (yyyyMMdd)
+    private static final DateTimeFormatter API_DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyyMMdd");
 
+    private final PoliceDataCleanupService policeDataCleanupService;
     private final PoliceStationMarkerRepository policeStationMarkerRepository;
     private final PoliceLostItemRepository policeLostItemRepository;
-    private final PoliceStationQueryService policeStationQueryService;
+    private final PoliceApiClient policeApiClient; // 🌟 새로 만든 API 클라이언트를 직접 주입
     private final KafkaTemplate<String, Object> kafkaTemplate;
-    private final ExecutorService policeExecutor; // ✅ 주입
-    private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd");
+    private final ExecutorService policeExecutor;
 
     @EventListener(ApplicationReadyEvent.class)
     public void initPoliceDataOnStartup() {
         if (policeLostItemRepository.count() == 0) {
-            log.info("초기 데이터 없음 → Full Sync 시작");
-            CompletableFuture.runAsync(() -> executeSync(true), policeExecutor);
+            log.info("초기 데이터 없음 → Full Sync 시작 (최근 30일치 전국 데이터 수집)");
+            // 🌟 초기 구동 시에는 최근 한 달(30일)치 데이터를 긁어옵니다.
+            CompletableFuture.runAsync(() -> executeBulkSync(30), policeExecutor);
         }
     }
 
-    @Scheduled(cron = "0 0 3 * * ?")
+    @Scheduled(cron = "0 42 23 * * ?", zone = "Asia/Seoul") // 매일 새벽 3시
     public void scheduledSyncPoliceItems() {
-        log.info("정기 동기화 시작");
-        executeSync(false);
+        // 1. 오래된 데이터 먼저 청소
+        policeDataCleanupService.cleanupOldData();
+
+        log.info("정기 동기화 시작 (전국 기간 기반 조회)");
+        // 🌟 매일 새벽에는 혹시 모를 누락을 방지하기 위해 최근 3일 치 데이터만 가볍게 긁어옵니다.
+        executeBulkSync(3);
     }
 
-    private void executeSync(boolean isFullSync) {
+    private void executeBulkSync(int daysAgo) {
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Seoul"));
+        LocalDate startDate = today.minusDays(daysAgo);
+
+        // 🌟 1년 전 날짜 계산 로직 삭제됨 (oneYearAgo)
+
+        String startYmd = startDate.format(API_DATE_FORMATTER);
+        String endYmd = today.format(API_DATE_FORMATTER);
+
+        log.info("전국 분실물 API 일괄 조회 기간: {} ~ {}", startYmd, endYmd);
+
         List<PoliceStationMarker> allStations = policeStationMarkerRepository.findAllPoliceStations();
 
-        List<CompletableFuture<Void>> futures = allStations.stream()
-                .map(station -> CompletableFuture.runAsync(
-                        () -> processStation(station),
-                        policeExecutor
-                ))
-                .toList();
+        int pageNo = 1;
+        int numOfRows = 1000;
+        boolean hasNext = true;
+        int totalProcessed = 0;
 
-        CompletableFuture.allOf(futures.toArray(new CompletableFuture[0])).join();
+        while (hasNext) {
+            try {
+                List<PoliceItemDto> items = policeApiClient.fetchItemsByPeriod(startYmd, endYmd, pageNo, numOfRows);
 
-        log.info("동기화 완료");
+                if (items == null || items.isEmpty()) {
+                    hasNext = false;
+                    break;
+                }
+
+                for (PoliceItemDto dto : items) {
+
+                    // 1. 경찰청 API가 준 'depPlace(보관장소)' 텍스트를 기반으로 우리 DB 마커의 ID를 찾아냅니다!
+                    Long stationId = findStationIdByDepPlace(dto.getDepPlace(), allStations);
+
+                    // 매칭되는 파출소가 우리 DB에 없다면 이 분실물은 스킵합니다.
+                    if (stationId == null) {
+                        continue;
+                    }
+
+                    // 2. 매칭 성공! Kafka로 전송
+                    PoliceItemKafkaDto kafkaDto = toKafkaDto(dto, stationId);
+                    kafkaTemplate.send("police-data-topic", kafkaDto)
+                            .whenComplete((res, ex) -> {
+                                if (ex != null) log.error("Kafka 전송 실패: {}", dto.getAtcId());
+                            });
+
+                    totalProcessed++;
+                }
+
+                if (items.size() < numOfRows) {
+                    hasNext = false;
+                } else {
+                    pageNo++;
+                }
+
+            } catch (Exception e) {
+                log.error("기간 기반 동기화 중 에러 발생 (page: {})", pageNo, e);
+                break;
+            }
+        }
+
+        log.info("✨ 일괄 동기화 완료! 총 {} 건의 신규 분실물 데이터를 Kafka로 전송했습니다.", totalProcessed);
     }
 
-    private void processStation(PoliceStationMarker station) {
-        try {
-            Long stationId = station.getId();
-            List<PoliceItemDto> items =
-                    policeStationQueryService.getPoliceStationItems(stationId, 0, 100);
+    /**
+     * 🌟 (핵심 로직) API에서 받은 "서울은평경찰서" 같은 글자를 우리 DB의 경찰서 엔티티와 매칭합니다.
+     */
+    private Long findStationIdByDepPlace(String depPlace, List<PoliceStationMarker> allStations) {
+        if (depPlace == null || depPlace.trim().isEmpty()) return null;
 
-            if (items == null || items.isEmpty()) return;
-
-            // 🌟 기준일 계산 (1년 전)
-            LocalDate oneYearAgo = LocalDate.now().minusYears(1);
-
-            for (PoliceItemDto dto : items) {
-                // 🌟 필터링 로직 시작: 1년이 지난 데이터는 카프카로 아예 보내지 않음
-                try {
-                    LocalDate fdYmd = LocalDate.parse(dto.getFdYmd(), DATE_FORMATTER);
-                    if (fdYmd.isBefore(oneYearAgo)) {
-                        continue; // 1년 전 데이터면 다음 항목으로 건너뜀 (Skip)
-                    }
-                } catch (Exception e) {
-                    log.warn("날짜 파싱 실패로 데이터 전송 스킵: atcId={}, fdYmd={}", dto.getAtcId(), dto.getFdYmd());
-                    continue; // 날짜 형식이 이상한 쓰레기 데이터도 카프카로 안 보냄
-                }
-                // 🌟 필터링 로직 끝
-
-                PoliceItemKafkaDto kafkaDto = toKafkaDto(dto, stationId);
-
-                kafkaTemplate.send("police-data-topic", kafkaDto)
-                        .whenComplete((res, ex) -> {
-                            if (ex != null) {
-                                log.error("Kafka 전송 실패: {}", dto.getAtcId());
-                            }
-                        });
+        // 1. 정확히 이름이 일치하는지 먼저 검사 (가장 빠르고 정확함)
+        for (PoliceStationMarker station : allStations) {
+            if (depPlace.equals(station.getName())) {
+                return station.getId();
             }
-
-        } catch (Exception e) {
-            log.error("관서 처리 실패: {}", station.getId(), e);
         }
+
+        // 2. 포함되어 있는지 검사 (API: "서울은평경찰서", DB: "은평경찰서" 인 경우 매칭되도록)
+        for (PoliceStationMarker station : allStations) {
+            if (depPlace.contains(station.getName()) || station.getName().contains(depPlace)) {
+                return station.getId();
+            }
+        }
+
+        return null; // 끝까지 매칭되지 않으면 null 반환
     }
 
     private PoliceItemKafkaDto toKafkaDto(PoliceItemDto dto, Long policeStationId) {

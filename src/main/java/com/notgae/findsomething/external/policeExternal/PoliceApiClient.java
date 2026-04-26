@@ -23,14 +23,6 @@ import java.util.List;
 @RequiredArgsConstructor
 public class PoliceApiClient {
 
-    @Value("${police.api.base-url}")
-    private String baseUrl;
-
-    @Value("${police.api.service-encoding-key}")
-    private String serviceKey;
-
-    private final RestClient restClient;
-
     // ✅ JAXBContext 싱글턴 (핵심)
     private static final JAXBContext JAXB_CONTEXT;
 
@@ -41,6 +33,14 @@ public class PoliceApiClient {
             throw new RuntimeException("JAXBContext 초기화 실패", e);
         }
     }
+
+    private final RestClient restClient;
+    @Value("${police.api.base-url}")
+    private String baseUrl;
+    @Value("${police.api.sync-base-url}")
+    private String syncBaseUrl;
+    @Value("${police.api.service-encoding-key}")
+    private String serviceKey;
 
     public List<PoliceItemDto> fetchItemsByAddress(String address, int pageNo, int numOfRows) {
         try {
@@ -64,6 +64,32 @@ public class PoliceApiClient {
 
         } catch (Exception e) {
             log.error("위치 기반 조회 실패 (address: {})", address, e);
+            return Collections.emptyList();
+        }
+    }
+
+    public List<PoliceItemDto> fetchItemsByPeriod(String startYmd, String endYmd, int pageNo, int numOfRows) {
+        try {
+            // 파라미터로 받은 날짜 (yyyyMMdd 형식)를 사용하여 호출
+            String uriStr = syncBaseUrl +
+                    "?serviceKey=" + serviceKey +
+                    "&START_YMD=" + startYmd +
+                    "&END_YMD=" + endYmd +
+                    "&numOfRows=" + numOfRows +
+                    "&pageNo=" + pageNo;
+
+            URI uri = URI.create(uriStr);
+
+            String xmlResponse = restClient.get()
+                    .uri(uri)
+                    .accept(MediaType.APPLICATION_XML)
+                    .retrieve()
+                    .body(String.class);
+
+            return parseXml(xmlResponse);
+
+        } catch (Exception e) {
+            log.error("기간 기반 전국 조회 실패 (기간: {} ~ {})", startYmd, endYmd, e);
             return Collections.emptyList();
         }
     }

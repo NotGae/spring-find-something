@@ -39,6 +39,7 @@ services:
     env_file:
       - .env  # ⭐ 중요: 내 PC에 있는 .env 파일의 비밀번호와 키값들을 도커 안으로 쏙 넣어줍니다!
     environment:
+      - TZ=Asia/Seoul
       # ⭐ 도커 안에서는 localhost 대신 컨테이너 이름을 사용해야 하므로 환경변수 덮어쓰기!
       - REDIS_HOST=redis
       - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:29092

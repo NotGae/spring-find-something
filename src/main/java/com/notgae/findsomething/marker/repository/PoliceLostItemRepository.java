@@ -1,7 +1,6 @@
 package com.notgae.findsomething.marker.repository;
 
 import com.notgae.findsomething.marker.entity.PoliceLostItem;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -23,4 +22,7 @@ public interface PoliceLostItemRepository extends JpaRepository<PoliceLostItem, 
 
     @Query("SELECT p.atcId FROM PoliceLostItem p WHERE p.atcId IN :ids")
     Set<String> findExistingIdsIn(@Param("ids") List<String> ids);
+
+    @Modifying
+    void deleteByFdYmdBefore(String date);
 }
