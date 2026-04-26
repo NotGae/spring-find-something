@@ -14,6 +14,9 @@ import java.time.LocalDateTime;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @AllArgsConstructor
 @EntityListeners(AuditingEntityListener.class)
+@Table(name = "chat_message", indexes = {
+        @Index(name = "idx_chatroom_createdat", columnList = "chat_room_id, created_at DESC")
+})
 public class ChatMessage {
 
     @Id

@@ -91,7 +91,7 @@ class ChatServiceTest {
                 .build();
 
         given(chatRoomRepository.findById(roomId)).willReturn(Optional.of(chatRoom));
-        given(chatMessageRepository.findByChatRoomRawIdOrderByCreatedAtAsc(roomId)).willReturn(List.of(message));
+        given(chatMessageRepository.findTop51ByChatRoomRawIdOrderByCreatedAtDesc(roomId)).willReturn(List.of(message));
 
         // when (문의자(id: 2L) 입장에서 조회 요청)
         ChatDetailResponse response = chatQueryService.getChatDetail(roomId, 2L);
@@ -108,7 +108,7 @@ class ChatServiceTest {
     @DisplayName("메시지 전송 - 메시지가 저장되고 채팅방의 마지막 메시지가 업데이트되어야 한다")
     void sendMessageTest() {
         // given
-        ChatMessageRequest request = new ChatMessageRequest("여기 있습니다!", null);
+        ChatMessageRequest request = new ChatMessageRequest(roomId,"여기 있습니다!", null);
 
         ChatMessage savedMessage = ChatMessage.builder()
                 .id(UUID.randomUUID().toString())
@@ -123,7 +123,7 @@ class ChatServiceTest {
         given(chatMessageRepository.save(any(ChatMessage.class))).willReturn(savedMessage);
 
         // when
-        ChatMessageResponse response = chatCommandService.sendMessage(roomId, 2L, request);
+        ChatMessageResponse response = chatCommandService.sendMessage(2L, inquirer.getDisplayName(), request);
 
         // then
         verify(chatMessageRepository).save(any(ChatMessage.class));

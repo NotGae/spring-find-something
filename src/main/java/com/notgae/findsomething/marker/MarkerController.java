@@ -1,5 +1,6 @@
 package com.notgae.findsomething.marker;
 
+import com.notgae.findsomething.dtos.SliceResponse;
 import com.notgae.findsomething.marker.dtos.*;
 import com.notgae.findsomething.marker.enums.Category;
 import com.notgae.findsomething.marker.enums.UserMarkerStatus;

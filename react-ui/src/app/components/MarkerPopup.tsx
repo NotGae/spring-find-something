@@ -156,35 +156,42 @@ export default function MarkerPopup({ marker, onClose }: MarkerPopupProps) {
   }, [hasMore, page, isLoading, marker.type, fetchPoliceItems, displayedItems.length]);
 
   // 사용자 요청(On-Demand) 동기화 핸들러
-  const handleSyncClick = async () => {
-    setIsSyncing(true);
+    // 사용자 요청(On-Demand) 동기화 핸들러
+    const handleSyncClick = async () => {
+      setIsSyncing(true);
 
-    try {
-      const response = await api.post(`/api/police-stations/${marker.id}/sync`);
+      try {
+        const response = await api.post(`/api/police-stations/${marker.id}/sync`);
 
-      alert(`✅ ${response.data}`);
-      setIsSyncedToday(true);
-
-      const now = new Date();
-      const formattedDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-      setLastSynced(formattedDate);
-
-      setDisplayedItems([]);
-      setPage(1);
-      setHasMore(true);
-      fetchPoliceItems(1);
-
-    } catch (error: any) {
-      if (error.response && error.response.status === 400) {
-        alert(`ℹ️ ${error.response.data}`);
+        alert(`✅ ${response.data}`);
         setIsSyncedToday(true);
-      } else {
-        alert("🚨 서버와 통신 중 오류가 발생했습니다. 잠시 후 다시 시도해주세요.");
+
+        const now = new Date();
+        const formattedDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+        setLastSynced(formattedDate);
+
+        setDisplayedItems([]);
+        setPage(1);
+        setHasMore(true);
+        fetchPoliceItems(1);
+
+      } catch (error: any) {
+        // 🌟 1. 백엔드의 ErrorResponse JSON에서 message 추출 (폴백 메시지 포함)
+        const errorMessage = error.response?.data?.message || "서버와 통신 중 오류가 발생했습니다.";
+
+        if (error.response && error.response.status === 400) {
+          // 하루 1번 제한 (비즈니스 로직)
+          alert(`ℹ️ ${errorMessage}`);
+          setIsSyncedToday(true);
+        } else if (error.response && error.response.status === 429) {
+           alert(`${errorMessage}`);
+        } else {
+           alert(`${errorMessage}`);
+        }
+      } finally {
+        setIsSyncing(false);
       }
-    } finally {
-      setIsSyncing(false);
-    }
-  };
+    };
 
   const handleChatClick = async (item: LostItem) => {
     try {

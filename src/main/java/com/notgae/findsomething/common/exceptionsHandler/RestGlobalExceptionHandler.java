@@ -15,6 +15,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.NoSuchElementException;
 
@@ -71,6 +72,15 @@ public class RestGlobalExceptionHandler {
         return ResponseEntity
                 .status(HttpStatus.BAD_REQUEST)
                 .body(ErrorResponse.of(ErrorCode.INVALID_ARGUMENT, errorMessage));
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<ErrorResponse> handleResponseStatusException(ResponseStatusException e) {
+        // RateLimiterService에서 던진 상태 코드(429)와 에러 메시지를 그대로 꺼내서 ErrorResponse로 포장합니다.
+        return ResponseEntity
+                .status(e.getStatusCode())
+                // ErrorCode 쪽에 TOO_MANY_REQUESTS가 없다면 기존 INVALID_ARGUMENT를 쓰거나 새로 하나 추가하시면 됩니다.
+                .body(ErrorResponse.of(ErrorCode.TOO_MANY_REQUESTS, e.getReason()));
     }
 
     /* =======================

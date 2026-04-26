@@ -1,4 +1,4 @@
-package com.notgae.findsomething.marker.dtos;
+package com.notgae.findsomething.dtos;
 
 import java.util.List;
 

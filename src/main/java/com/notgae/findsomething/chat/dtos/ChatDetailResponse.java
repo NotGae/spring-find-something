@@ -13,6 +13,7 @@ import java.util.List;
 public class ChatDetailResponse {
     private ChatInfo chatInfo;
     private List<MessageResponse> messages;
+    private boolean hasNext;
 
     @Getter
     @Builder

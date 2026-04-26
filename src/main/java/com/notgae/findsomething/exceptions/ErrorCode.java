@@ -12,6 +12,7 @@ public enum ErrorCode {
     ACCESS_DENIED("COMMON-403", "접근 권한이 없습니다."),
     PERMISSION_DENIED("BUSINESS-403", "리소스에 대한 권한이 없습니다."),
     INVALID_ARGUMENT("COMMON-400", "잘못된 요청입니다."),
+    TOO_MANY_REQUESTS("COMMON-429", "요청 횟수를 초과했습니다."),
     INTERNAL_ERROR("COMMON-500", "서버 내부 오류가 발생했습니다."),
 
     /* =======================

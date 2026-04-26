@@ -32,8 +32,9 @@ export default function LoginPage() {
 
       const response = await api.post(url, body);
 
-      const { token, user } = response.data;
+      const { token, refreshToken, user } = response.data;
       localStorage.setItem('token', token);
+      localStorage.setItem('refreshToken', refreshToken);
       localStorage.setItem('user', JSON.stringify(user));
 
       alert(isLogin ? "로그인 되었습니다!" : "회원가입이 완료되었습니다!");

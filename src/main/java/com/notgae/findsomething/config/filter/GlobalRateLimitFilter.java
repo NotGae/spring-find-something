@@ -21,7 +21,7 @@ public class GlobalRateLimitFilter extends OncePerRequestFilter {
     // IP별 버킷을 저장할 캐시맵
     private final Map<String, Bucket> authCache = new ConcurrentHashMap<>();
     private final Map<String, Bucket> mapCache = new ConcurrentHashMap<>();
-    private final Map<String, Bucket> externalApiCache = new ConcurrentHashMap<>();
+    private final Map<String, Bucket> defaultCache = new ConcurrentHashMap<>();
 
     // 1. 인증(로그인/회원가입) 제어: 1초에 2번 허용 (무차별 대입 방어)
     private Bucket createAuthBucket() {
@@ -40,16 +40,14 @@ public class GlobalRateLimitFilter extends OncePerRequestFilter {
                 .build();
         return Bucket.builder().addLimit(limit).build();
     }
-
-    // 3. 경찰청 외부 API 제어: 1초에 3번 허용 (경찰청 서버로부터 차단당하는 것 방지)
-    private Bucket createExternalApiBucket() {
+    // 🌟 2. 글로벌 기본 버킷: 일반 유저는 절대 1초에 50번을 누를 수 없음 (DoS 공격 방어용)
+    private Bucket createDefaultBucket() {
         Bandwidth limit = Bandwidth.builder()
-                .capacity(3)
-                .refillGreedy(3, Duration.ofSeconds(1))
+                .capacity(50)
+                .refillGreedy(50, Duration.ofSeconds(1))
                 .build();
         return Bucket.builder().addLimit(limit).build();
     }
-
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
@@ -66,23 +64,19 @@ public class GlobalRateLimitFilter extends OncePerRequestFilter {
                 return;
             }
         }
-
-        // --- 2. 지도 영역 마커 조회 속도 제한 (DB ST_Within 쿼리 보호) ---
-        if (uri.equals("/api/markers") && request.getMethod().equalsIgnoreCase("GET")) {
+        // --- 2. 지도 영역 마커 조회 속도 제한 ---
+        else if (uri.equals("/api/markers") && request.getMethod().equalsIgnoreCase("GET")) {
             Bucket bucket = mapCache.computeIfAbsent(ip, k -> createMapBucket());
             if (!bucket.tryConsume(1)) {
                 sendErrorResponse(response, "지도 이동이 너무 빠릅니다. 잠시 후 다시 시도해주세요.");
                 return;
             }
         }
-
-        // --- 3. 경찰청 외부 데이터 조회 속도 제한 ---
-        // 예: /api/markers/{markerId}/police-items 같은 URL을 쓴다고 가정
-        // /police/{markerId}/items
-        if (uri.contains("/police") && uri.contains("/items")) {
-            Bucket bucket = externalApiCache.computeIfAbsent(ip, k -> createExternalApiBucket());
+        // --- 🌟 3. 그 외 모든 요청에 대한 기본 방어막 (Catch-All) ---
+        else {
+            Bucket bucket = defaultCache.computeIfAbsent(ip, k -> createDefaultBucket());
             if (!bucket.tryConsume(1)) {
-                sendErrorResponse(response, "경찰청 데이터 조회 요청이 너무 많습니다. 천천히 클릭해주세요.");
+                sendErrorResponse(response, "비정상적인 트래픽이 감지되었습니다. 잠시 후 다시 시도해주세요.");
                 return;
             }
         }
@@ -92,8 +86,10 @@ public class GlobalRateLimitFilter extends OncePerRequestFilter {
 
     private void sendErrorResponse(HttpServletResponse response, String message) throws IOException {
         response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value()); // 429 에러 코드
-        response.setContentType("text/plain;charset=UTF-8");
-        response.getWriter().write(message);
+        response.setContentType("text/json;charset=UTF-8");
+        String json = String.format("{\"code\": \"COMMON-429\", \"message\": \"%s\"}", message);
+
+        response.getWriter().write(json);
     }
 
     private String getClientIP(HttpServletRequest request) {

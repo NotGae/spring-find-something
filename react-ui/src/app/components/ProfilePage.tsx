@@ -39,8 +39,13 @@ export default function ProfilePage() {
       setNicknameInput(parsedUser.displayName || parsedUser.name); // 백엔드 DTO(displayName) 대응
     }
 
+    const abortController = new AbortController();
     // 2. 백엔드에서 최신 유저 정보 조회
-    fetchUserProfile();
+    fetchUserProfile(abortController.signal);
+
+    return () => {
+      abortController.abort();
+    }
   }, []);
 
   useEffect(() => {
@@ -50,15 +55,23 @@ export default function ProfilePage() {
   // ==========================================
   // 👤 1. 내 정보 연동 (조회 / 수정)
   // ==========================================
-  const fetchUserProfile = async () => {
+  const fetchUserProfile = async (signal?: AbortSignal) => {
+
+    const abortController = new AbortController();
+
     try {
-      const response = await api.get('/api/users/me');
+      const response = await api.get('/api/users/me', {
+        signal: signal
+      });
       setUser(response.data);
       setNicknameInput(response.data.displayName);
 
       // 최신 정보를 로컬 스토리지에도 동기화
       localStorage.setItem("user", JSON.stringify(response.data));
-    } catch (error) {
+    } catch (error: any) {
+       if (axios.isCancel(error) || error.name === 'CanceledError' || error.message === 'canceled') {
+          return;
+       }
       console.error("유저 정보를 불러오지 못했습니다.", error);
     }
   };
@@ -100,9 +113,11 @@ export default function ProfilePage() {
 
       alert("프로필 이미지가 변경되었습니다.");
 
-    } catch (error) {
-      console.error("프로필 이미지 변경 실패:", error);
-      alert("프로필 이미지 업로드에 실패했습니다.");
+    } catch (error: any) {
+        console.error("프로필 이미지 변경 실패:", error);
+        // 🌟 JSON 파싱 에러 처리 추가
+        const errorMessage = error.response?.data?.message || "프로필 이미지 업로드에 실패했습니다.";
+        alert(errorMessage);
     }
   };
 

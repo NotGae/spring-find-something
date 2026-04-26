@@ -1,6 +1,7 @@
 package com.notgae.findsomething.marker.service;
 
 import com.notgae.findsomething.baseEntity.BaseMapEntity;
+import com.notgae.findsomething.dtos.SliceResponse;
 import com.notgae.findsomething.marker.dtos.*;
 import com.notgae.findsomething.marker.entity.PoliceLostItem;
 import com.notgae.findsomething.marker.entity.PoliceStationMarker;

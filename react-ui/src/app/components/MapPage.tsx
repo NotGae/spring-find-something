@@ -3,6 +3,7 @@ import { Map, MapMarker, MarkerClusterer, useKakaoLoader, CustomOverlayMap } fro
 import { AnimatePresence } from "motion/react";
 import MarkerPopup from "./MarkerPopup";
 import api from "../utils/axiosInstance";
+import axios from "axios";
 
 // ==========================================
 // 1. 타입 정의
@@ -63,12 +64,19 @@ export default function MapPage() {
   // ------------------------------------------
   useEffect(() => {
 
+    const abortController = new AbortController();
+
     const fetchCategories = async () => {
       try {
-        const response = await api.get('/api/markers/categories');
+        const response = await api.get('/api/markers/categories', {
+          signal: abortController.signal
+        });
         setCategories(response.data);
         setSelectedCategories(response.data); // 처음엔 모든 카테고리를 선택된 상태로 둡니다.
       } catch (error) {
+        if (axios.isCancel(error) || error.name === 'CanceledError' || error.message === 'canceled') {
+          return;
+        }
         console.error("카테고리를 불러오는데 실패했습니다.", error);
       }
     };
@@ -90,6 +98,10 @@ export default function MapPage() {
       );
     } else {
       setIsLoadingLocation(false);
+    }
+
+    return () => {
+      abortController.abort();
     }
   }, []);
 
