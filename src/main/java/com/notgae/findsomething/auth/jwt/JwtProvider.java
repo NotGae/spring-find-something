@@ -11,9 +11,6 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.security.core.userdetails.User;
-import org.springframework.security.core.userdetails.UserDetails;
-import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
@@ -99,7 +96,6 @@ public class JwtProvider {
         // 🚀 핵심: DB를 거치지 않고 직접 MemberDetails를 생성하여 SecurityContext에 밀어넣음!
         MemberDetails principal = MemberDetails.builder()
                 .id(id)
-                .username(claims.getSubject())
                 .email(claims.get("email", String.class))
                 .displayName(claims.get("displayName", String.class))
                 .provider(claims.get("provider", String.class))

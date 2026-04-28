@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { User, Lock, MapPin, Camera, Trash2, CheckCircle } from "lucide-react";
+import { User, Lock, MapPin, Camera, Trash2, CheckCircle, Settings } from "lucide-react";
 import api from "../utils/axiosInstance";
 import axios from "axios";
 
@@ -20,8 +20,9 @@ export default function ProfilePage() {
   // 상태 관리
   const [user, setUser] = useState<any>(null);
   const [nicknameInput, setNicknameInput] = useState("");
-  const [activeTab, setActiveTab] = useState<"profile" | "myItems" | "security">("profile");
+  const [activeTab, setActiveTab] = useState<"profile" | "myItems" | "security" | "admin">("profile");
 
+  const [isSyncing, setIsSyncing] = useState(false);
   const [myItems, setMyItems] = useState<MyItem[]>([]);
   const [isLoadingItems, setIsLoadingItems] = useState(false);
 
@@ -240,6 +241,26 @@ export default function ProfilePage() {
   };
 
   // ==========================================
+  // 🚨 4. 관리자 전용 기능 (어드민 판별 및 수동 동기화)
+  // ==========================================
+  const isAdmin = user?.role === "ADMIN" || user?.role === "ROLE_ADMIN";
+
+  const handleForceSync = async () => {
+    if (!window.confirm("수동으로 전국 분실물 동기화를 시작하시겠습니까?\n(서버 백그라운드에서 실행됩니다)")) return;
+
+    setIsSyncing(true);
+    try {
+      const response = await api.post("/api/police-stations/admin/force-sync");
+      alert(response.data); // 백엔드에서 보낸 성공 메시지 출력
+    } catch (error: any) {
+      console.error("수동 동기화 실패:", error);
+      alert(error.response?.data?.message || "동기화 요청에 실패했습니다.");
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
+  // ==========================================
 
   if (!user) return <div className="p-8 text-center">로딩 중...</div>;
 
@@ -253,6 +274,16 @@ export default function ProfilePage() {
         <button onClick={() => setActiveTab("profile")} className={`pb-3 font-medium transition-colors ${activeTab === "profile" ? "border-b-2 border-blue-600 text-blue-600" : "text-gray-500"}`}>내 정보</button>
         <button onClick={() => setActiveTab("myItems")} className={`pb-3 font-medium transition-colors ${activeTab === "myItems" ? "border-b-2 border-blue-600 text-blue-600" : "text-gray-500"}`}>나의 분실물</button>
         <button onClick={() => setActiveTab("security")} className={`pb-3 font-medium transition-colors ${activeTab === "security" ? "border-b-2 border-blue-600 text-blue-600" : "text-gray-500"}`}>보안</button>
+
+        {/* 🌟 관리자일 때만 노출되는 탭 */}
+        {isAdmin && (
+          <button
+            onClick={() => setActiveTab("admin")}
+            className={`pb-3 font-bold transition-colors ${activeTab === "admin" ? "border-b-2 border-red-600 text-red-600" : "text-red-300 hover:text-red-500"}`}
+          >
+            관리자 툴
+          </button>
+        )}
       </div>
 
       <div className="w-full max-w-3xl p-6 space-y-6">
@@ -387,8 +418,36 @@ export default function ProfilePage() {
             </div>
           </div>
         )}
-
       </div>
+      {/* 4. 🚨 관리자 전용 탭 */}
+      {activeTab === "admin" && isAdmin && (
+        <div className="bg-white p-6 rounded-lg shadow space-y-6 border border-red-100">
+          <h2 className="text-xl font-bold flex items-center gap-2 text-red-600">
+            <Settings className="w-6 h-6"/> 관리자 전용 도구
+          </h2>
+
+          <div className="p-5 bg-red-50 rounded-lg border border-red-200">
+            <h3 className="font-bold text-red-800 mb-2">경찰청 분실물 데이터 강제 동기화</h3>
+            <p className="text-sm text-red-600 mb-4">
+              새벽 3시에 자동으로 동작하는 정기 동기화(과거 데이터 청소 + 최근 3일치 신규 수집)를 즉시 백그라운드에서 실행합니다. 진행 완료 여부는 서버 로그에서 확인할 수 있습니다.
+            </p>
+            <button
+              onClick={handleForceSync}
+              disabled={isSyncing}
+              className="bg-red-600 text-white px-5 py-2.5 rounded-lg hover:bg-red-700 transition-colors disabled:bg-red-400 font-medium flex items-center gap-2"
+            >
+              {isSyncing ? (
+                <>
+                  <div className="animate-spin rounded-full h-4 w-4 border-2 border-white border-t-transparent"></div>
+                  동기화 요청 중...
+                </>
+              ) : (
+                "전국 분실물 수동 동기화 실행"
+              )}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

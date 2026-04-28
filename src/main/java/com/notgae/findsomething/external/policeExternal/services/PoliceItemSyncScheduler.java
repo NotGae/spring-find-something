@@ -11,6 +11,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
@@ -44,7 +45,8 @@ public class PoliceItemSyncScheduler {
         }
     }
 
-    @Scheduled(cron = "0 42 23 * * ?", zone = "Asia/Seoul") // 매일 새벽 3시
+    @Async("policeExecutor")
+    @Scheduled(cron = "0 0 3 * * ?", zone = "Asia/Seoul") // 매일 새벽 3시
     public void scheduledSyncPoliceItems() {
         // 1. 오래된 데이터 먼저 청소
         policeDataCleanupService.cleanupOldData();

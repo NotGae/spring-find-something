@@ -38,7 +38,7 @@ public class MemberCommandService {
         String name = form.getName();
         String password = form.getPassword();
 
-        if(memberRepository.existsByEmail(email) || memberRepository.existsByUsername(email)) {
+        if(memberRepository.existsByEmail(email)) {
             throw new DuplicateMemberException("이메일", email);
         }
         if(memberRepository.existsByDisplayName(name)) {
@@ -48,7 +48,6 @@ public class MemberCommandService {
         String hashedPassword = passwordEncoder.encode(password);
         Member member = Member.builder()
                 .email(email)
-                .username(email)
                 .displayName(name)
                 .password(hashedPassword)
                 .role(Role.ROLE_USER)
@@ -115,7 +114,6 @@ public class MemberCommandService {
         // 토큰 재발급 로직
         MemberDetails updatedUserDetails = MemberDetails.builder()
                 .id(member.getId())
-                .username(member.getUsername())
                 .email(member.getEmail())
                 .displayName(member.getDisplayName())
                 .provider(member.getProvider())

@@ -14,7 +14,6 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 @Builder
 @AllArgsConstructor(access = AccessLevel.PRIVATE)
@@ -24,7 +23,6 @@ public class MemberDetails implements UserDetails, OAuth2User, Serializable {
     // Member 엔티티의 필드들을 직접 복사하여 저장합니다.
     private Long id;
     private String email;
-    private String username;
     private String password;
     private String displayName;
     private String role; // List<String>으로 변경
@@ -39,7 +37,6 @@ public class MemberDetails implements UserDetails, OAuth2User, Serializable {
         this.email = member.getEmail();
         this.provider = member.getProvider();
         this.picture = member.getPicture();
-        this.username = member.getUsername();
         this.password = member.getPassword();
         this.displayName = member.getDisplayName();
         this.role = member.getRole().name();
@@ -68,9 +65,8 @@ public class MemberDetails implements UserDetails, OAuth2User, Serializable {
     }
 
     @Override
-    public String getUsername() {
-        return username;
-    }
+    public String getUsername() { return email; }
+    public String getRole() { return role; }
     public Long getId() {
         return id;
     }
@@ -106,7 +102,5 @@ public class MemberDetails implements UserDetails, OAuth2User, Serializable {
     }
 
     @Override
-    public String getName() {
-        return username;
-    }
+    public String getName() { return email; }
 }

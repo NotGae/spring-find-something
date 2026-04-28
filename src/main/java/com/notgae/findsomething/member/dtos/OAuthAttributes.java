@@ -92,11 +92,9 @@ public class OAuthAttributes {
 
     // User 엔티티 생성
     public Member toEntity(PasswordEncoder passwordEncoder) {
-        String generatedUsername = provider + "_" + providerId;
         String encodedPassword = passwordEncoder.encode(UUID.randomUUID().toString());
         return Member.builder()
                 .displayName(name)
-                .username(generatedUsername)
                 .password(encodedPassword)
                 .email(email)
                 .picture(picture)

@@ -23,9 +23,6 @@ public class Member {
     @Column(unique = true, nullable = false)
     private String displayName;
 
-    @Column(unique = true, nullable = false)
-    private String username;
-
     // ✅ OAuth2 관련 필드
     private String provider;   // google, kakao, naver
     private String providerId; // sub, id 등 고유 식별자
@@ -52,10 +49,9 @@ public class Member {
     private boolean enabled = true;
 
     @Builder
-    public Member(String email, String displayName, String username, String password, String picture, String provider, String providerId, MemberStatus status, Role role) {
+    public Member(String email, String displayName, String password, String picture, String provider, String providerId, MemberStatus status, Role role) {
         this.email = email;
         this.displayName = displayName;
-        this.username = username;
         this.password = password;
         this.picture = picture;
         this.provider = provider;
@@ -65,9 +61,8 @@ public class Member {
     }
 
     @Builder
-    private Member(String displayName, String username, String password, Role role) {
+    private Member(String displayName, String password, Role role) {
         this.displayName = displayName;
-        this.username = username;
         this.password = password;
         this.role = role;
     }

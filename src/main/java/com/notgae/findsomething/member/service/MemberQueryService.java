@@ -22,6 +22,7 @@ public class MemberQueryService {
         return MemberResponseDto.builder()
                 .id(member.getId())
                 .displayName(member.getDisplayName())
+                .role(member.getRole().name())
                 .email(member.getEmail())
                 .profileImage(member.getPicture())
                 .provider(member.getProvider())

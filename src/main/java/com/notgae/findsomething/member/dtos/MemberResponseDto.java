@@ -1,6 +1,5 @@
 package com.notgae.findsomething.member.dtos;
 
-import com.notgae.findsomething.member.Member;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -25,4 +24,5 @@ public class MemberResponseDto {
     private String displayName;
     private String profileImage;
     private String provider;
+    private String role;
 }

@@ -10,6 +10,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.LockedException;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -48,6 +50,22 @@ public class RestGlobalExceptionHandler {
         return ResponseEntity
                 .status(HttpStatus.FORBIDDEN)
                 .body(ErrorResponse.of(ErrorCode.PERMISSION_DENIED, e.getMessage()));
+    }
+    /* =======================
+       401 UNAUTHORIZED (로그인 실패 등)
+    ======================= */
+    @ExceptionHandler(BadCredentialsException.class)
+    public ResponseEntity<ErrorResponse> handleBadCredentials(BadCredentialsException e) {
+        return ResponseEntity
+                .status(HttpStatus.UNAUTHORIZED) // 401 상태 코드
+                .body(ErrorResponse.of(ErrorCode.INVALID_ARGUMENT, "이메일 또는 비밀번호가 일치하지 않습니다."));
+    }
+    @ExceptionHandler(LockedException.class)
+    public ResponseEntity<ErrorResponse> handleLockedException(LockedException e) {
+        return ResponseEntity
+                .status(HttpStatus.UNAUTHORIZED) // 401 상태 코드
+                // CustomUserDetailsService에서 던진 에러 메시지(e.getMessage())를 그대로 프론트로 전달합니다!
+                .body(ErrorResponse.of(ErrorCode.INVALID_ARGUMENT, e.getMessage()));
     }
 
     /* =======================

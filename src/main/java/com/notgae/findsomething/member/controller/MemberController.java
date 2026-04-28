@@ -23,6 +23,7 @@ public class MemberController {
         MemberResponseDto responseDto = MemberResponseDto.builder()
                 .id(auth.getId())
                 .email(auth.getEmail())
+                .role(auth.getRole())
                 .displayName(auth.getDisplayName())
                 .profileImage(auth.getPicture())
                 .provider(auth.getProvider())
