@@ -42,9 +42,7 @@ public class ChatKafkaConsumer {
                     .build();
             chatMessageRepository.save(message);
 
-            Long otherUserId = room.getOwner().getId().equals(sender.getId())
-                    ? room.getInquirer().getId()
-                    : room.getOwner().getId();
+            Long otherUserId = room.getOtherUser(sender.getId()).getId();
 
             boolean isOtherUserPresent = chatSessionManager.isUserInRoom(room.getId(), otherUserId);
 

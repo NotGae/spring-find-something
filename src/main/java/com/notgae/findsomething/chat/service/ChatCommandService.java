@@ -1,7 +1,6 @@
 package com.notgae.findsomething.chat.service;
 
 import com.notgae.findsomething.chat.dtos.*;
-import com.notgae.findsomething.chat.entity.ChatMessage;
 import com.notgae.findsomething.chat.entity.ChatRoom;
 import com.notgae.findsomething.chat.repository.ChatMessageRepository;
 import com.notgae.findsomething.chat.repository.ChatRoomRepository;
@@ -43,10 +42,10 @@ public class ChatCommandService {
         }
 
         // 아래 로직은 기존과 동일하게 유지!
-        if (!targetMarker.getUser().getId().equals(request.getUserId())) {
+        if (!targetMarker.isOwner(request.getUserId())) {
             throw new IllegalArgumentException("잘못된 요청입니다. (물건 주인 정보가 일치하지 않습니다.)");
         }
-        if (currentUserId.equals(targetMarker.getUser().getId())) {
+        if (targetMarker.isOwner(currentUserId)) {
             throw new IllegalArgumentException("자신이 등록한 물건에는 채팅할 수 없습니다.");
         }
 

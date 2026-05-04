@@ -37,8 +37,12 @@ api.interceptors.response.use(
 
         // 백엔드 응답에 맞게 토큰 추출
         const newToken = refreshResponse.data.token;
+        const newRefreshToken = refreshResponse.data.refreshToken;
 
         localStorage.setItem("token", newToken);
+        localStorage.setItem("refreshToken", newRefreshToken);
+        localStorage.setItem("user", JSON.stringify(refreshResponse.data.user));
+
         originalRequest.headers.Authorization = `Bearer ${newToken}`;
 
         return api(originalRequest);

@@ -34,11 +34,9 @@ public class ChatQueryService {
         ChatRoom room = chatRoomRepository.findChatRoomDetailById(chatRoomId)
                 .orElseThrow(() -> new IllegalArgumentException("채팅방이 없습니다."));
 
-        Member otherUser = room.getOwner().getId().equals(currentUserId) ? room.getInquirer() : room.getOwner();
+        Member otherUser = room.getOtherUser(currentUserId);
 
-        String markerImage = (room.getMarker().getImages() != null && !room.getMarker().getImages().isEmpty())
-                ? room.getMarker().getImages().get(0)
-                : null;
+        String markerImage = room.getMarker().getFirstImage();
 
         ChatDetailResponse.ChatInfo chatInfo = ChatDetailResponse.ChatInfo.builder()
                 .markerName(room.getMarker().getName())
@@ -115,14 +113,10 @@ public class ChatQueryService {
         List<ChatRoom> chatRooms = chatRoomRepository.findChatRoomsByUserId(userId);
 
         return chatRooms.stream().map(room -> {
-            String imageUrl = null;
-            if (room.getMarker().getImages() != null && !room.getMarker().getImages().isEmpty()) {
-                imageUrl = room.getMarker().getImages().get(0);
-            }
+            String imageUrl = room.getMarker().getFirstImage();
 
-            boolean isOwner = room.getOwner().getId().equals(userId);
-            String otherUserName = isOwner ? room.getInquirer().getDisplayName() : room.getOwner().getDisplayName();
-            long unreadCount = isOwner ? room.getOwnerUnreadCount() : room.getInquirerUnreadCount();
+            String otherUserName = room.getOtherUser(userId).getDisplayName();
+            long unreadCount = room.getUnreadCount(userId);
 
             return new ChatRoomResponse(
                     room.getId(),

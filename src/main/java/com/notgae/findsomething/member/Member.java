@@ -2,7 +2,10 @@ package com.notgae.findsomething.member;
 
 import com.notgae.findsomething.role.Role;
 import jakarta.persistence.*;
-import lombok.*;
+import lombok.AccessLevel;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
@@ -37,7 +40,6 @@ public class Member {
     private String password;
 
     @Column(nullable = false)
-    @Setter
     @Enumerated(EnumType.STRING)
     private Role role;
 
@@ -45,7 +47,6 @@ public class Member {
     @Column(nullable = false)
     private LocalDateTime createdAt;
 
-    @Setter
     private boolean enabled = true;
 
     @Builder
@@ -89,5 +90,13 @@ public class Member {
         this.provider = provider;
         this.providerId = providerId;
         return this;
+    }
+
+    public void toggleEnabled() {
+        this.enabled = !this.enabled;
+    }
+
+    public void changeRole(Role role) {
+        this.role = role;
     }
 }

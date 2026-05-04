@@ -1,6 +1,6 @@
 package com.notgae.findsomething.chat.entity;
 
-import com.notgae.findsomething.marker.entity.UserMarker; // 분실물 엔티티 (실제 이름에 맞게 수정)
+import com.notgae.findsomething.marker.entity.UserMarker;
 import com.notgae.findsomething.member.Member;
 import jakarta.persistence.*;
 import lombok.*;
@@ -63,11 +63,28 @@ public class ChatRoom {
         }
     }
 
+    public int getUnreadCount(Long currentUserId) {
+        if (isOwner(currentUserId)) {
+            return this.ownerUnreadCount;
+        }
+        return this.inquirerUnreadCount;
+    }
+
     public void resetUnreadCount(Long userId) {
         if (this.owner.getId().equals(userId)) {
             this.ownerUnreadCount = 0;
         } else {
             this.inquirerUnreadCount = 0;
         }
+    }
+
+    public Member getOtherUser(Long currentUserId) {
+        if (this.owner.getId().equals(currentUserId)) {
+            return this.inquirer;
+        }
+        return this.owner;
+    }
+    public boolean isOwner(Long currentUserId) {
+        return this.owner.getId().equals(currentUserId);
     }
 }

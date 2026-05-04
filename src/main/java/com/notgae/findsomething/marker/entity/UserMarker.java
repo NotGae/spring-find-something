@@ -8,11 +8,11 @@ import jakarta.persistence.*;
 import lombok.*;
 import lombok.experimental.SuperBuilder;
 import org.hibernate.annotations.ColumnDefault;
-import org.hibernate.annotations.SQLDelete;
 import org.hibernate.annotations.SQLRestriction;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 @Entity
@@ -59,4 +59,37 @@ public class UserMarker extends BaseMapEntity {
     @Column(name = "image_url")
     @Builder.Default // ✅ 빌더 사용 시 리스트 초기화 방어
     private List<String> images = new ArrayList<>();
+
+    public List<String> getImages() {
+        if (this.images == null) {
+            return Collections.emptyList();
+        }
+        return Collections.unmodifiableList(this.images); // 외부에서 .add() 나 .clear() 시도 시 예외 발생!
+    }
+    public String getFirstImage() {
+        return (this.images != null && !this.images.isEmpty()) ? this.images.get(0) : null;
+    }
+    public boolean hasImages() {
+        return this.images != null && !this.images.isEmpty();
+    }
+
+    // 3. 상태를 변경하는 의미 있는 메서드들을 만듭니다 (Tell, Don't Ask)
+    public void clearImages() {
+        if (this.images != null) {
+            this.images.clear();
+        }
+    }
+
+    public void markAsDeleted() {
+        this.isDeleted = true;
+    }
+
+    public void changeStatus(UserMarkerStatus newStatus) {
+        this.status = newStatus;
+    }
+
+    // 4. 권한 확인 로직도 엔티티가 직접 판단하게 합니다.
+    public boolean isOwner(Long memberId) {
+        return this.user != null && this.user.getId().equals(memberId);
+    }
 }

@@ -1,6 +1,7 @@
 package com.notgae.findsomething.marker.service;
 
-import com.notgae.findsomething.marker.dtos.*;
+import com.notgae.findsomething.marker.dtos.LostItemRequestDto;
+import com.notgae.findsomething.marker.dtos.LostItemResponseDto;
 import com.notgae.findsomething.marker.entity.UserMarker;
 import com.notgae.findsomething.marker.enums.UserMarkerStatus;
 import com.notgae.findsomething.marker.repository.MarkerRepository;
@@ -11,7 +12,10 @@ import com.notgae.findsomething.s3.S3Service;
 import com.notgae.findsomething.s3.S3TempImageService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.locationtech.jts.geom.*;
+import org.locationtech.jts.geom.Coordinate;
+import org.locationtech.jts.geom.GeometryFactory;
+import org.locationtech.jts.geom.Point;
+import org.locationtech.jts.geom.PrecisionModel;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -83,21 +87,20 @@ public class MarkerCommandService {
         UserMarker marker = userMarkerRepository.findById(markerId)
                 .orElseThrow(() -> new IllegalArgumentException("해당 마커를 찾을 수 없습니다."));
 
-        if(marker.getUser().getId().equals(memberId)) {
+        if(marker.isOwner(memberId)) {
 
             // 🌟 1. S3에서 실제 파일 삭제 (비용 절감)
-            if (marker.getImages() != null && !marker.getImages().isEmpty()) {
+            if (marker.hasImages()) {
                 try {
                     s3Service.deleteByUrls(marker.getImages());
-                    // 🌟 2. DB에서도 URL 리스트 비우기 (프론트엔드 이미지 엑스박스 방지)
-                    marker.getImages().clear();
+                    marker.clearImages();
                 } catch (Exception e) {
                     log.warn("마커 이미지들 S3 삭제 실패 (MarkerId: {}): {}", markerId, e.getMessage());
                 }
             }
 
             // 🌟 3. 유저님의 의도대로 채팅 보존을 위해 Soft Delete 처리!
-            marker.setDeleted(true);
+            marker.markAsDeleted();
         }
     }
 
@@ -106,8 +109,8 @@ public class MarkerCommandService {
         UserMarker marker = userMarkerRepository.findById(markerId)
                 .orElseThrow(() -> new IllegalArgumentException("해당 마커를 찾을 수 없습니다."));
 
-        if(marker.getUser().getId().equals(memberId)) {
-            marker.setStatus(status);
+        if(marker.isOwner(memberId)) {
+            marker.changeStatus(status);
         }
     }
 }

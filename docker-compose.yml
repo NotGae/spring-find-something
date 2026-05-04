@@ -29,13 +29,23 @@ services:
 
   # ✅ 새로 추가된 스프링 부트 앱 서비스
   app:
-    image: ${DOCKER_USERNAME}/find-something-server:latest
+    build:
+      context: .
+    image: ${DOCKER_USERNAME}/find-something-app:latest
     container_name: find-something-spring-app
     ports:
       - "8080:8080" # 외부(내 PC) 8080 포트를 도커 내부 8080으로 연결
     depends_on:
       - redis
       - kafka
+    develop:
+      watch:
+        # 1. src 폴더 안의 자바 코드나 설정 파일이 바뀌면 -> "다시 빌드(rebuild) 해라!"
+        - action: rebuild
+          path: ./src
+        # 2. 라이브러리(build.gradle)가 추가되거나 바뀌면 -> "다시 빌드(rebuild) 해라!"
+        - action: rebuild
+          path: ./build.gradle
     env_file:
       - .env  # ⭐ 중요: 내 PC에 있는 .env 파일의 비밀번호와 키값들을 도커 안으로 쏙 넣어줍니다!
     environment:

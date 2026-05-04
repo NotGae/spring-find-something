@@ -77,7 +77,7 @@ public class MemberCommandService {
     public void updateEnabledState(Long memberId) {
         Member member = memberRepository.findById(memberId)
                 .orElseThrow(() -> new ResourceNotFoundException("회원을 찾을 수 없습니다."));
-        member.setEnabled(!member.isEnabled());
+        member.toggleEnabled();
     }
 
     public MemberUpdateResponseDto updateMember(Long memberId, MemberUpdateRequestDto dto) {

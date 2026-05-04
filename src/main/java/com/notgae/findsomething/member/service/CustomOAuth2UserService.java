@@ -56,7 +56,7 @@ public class CustomOAuth2UserService implements OAuth2UserService<OAuth2UserRequ
                 });
 
         if (member.getRole() == null) {
-            member.setRole(Role.ROLE_USER);
+            member.changeRole(Role.ROLE_USER);
         }
 
         // 프로필 사진 업데이트

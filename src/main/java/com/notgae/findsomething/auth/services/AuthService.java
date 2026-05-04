@@ -1,13 +1,13 @@
 package com.notgae.findsomething.auth.services;
 
-import com.notgae.findsomething.auth.dtos.TokenRefreshRequest;
-import com.notgae.findsomething.auth.jwt.JwtProvider;
 import com.notgae.findsomething.auth.dtos.LoginRequest;
+import com.notgae.findsomething.auth.dtos.TokenRefreshRequest;
 import com.notgae.findsomething.auth.dtos.TokenResponse;
+import com.notgae.findsomething.auth.jwt.JwtProvider;
 import com.notgae.findsomething.member.dtos.MemberDetails;
 import com.notgae.findsomething.member.service.CustomUserDetailsService;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.config.annotation.authentication.builders.AuthenticationManagerBuilder;
 import org.springframework.security.core.Authentication;
@@ -23,7 +23,7 @@ public class AuthService {
 
     private final AuthenticationManagerBuilder authenticationManagerBuilder;
     private final JwtProvider jwtProvider;
-    private final RedisTemplate<String, String> redisTemplate;
+    private final StringRedisTemplate redisTemplate;
     private final CustomUserDetailsService customUserDetailsService;
 
     @Transactional
@@ -116,5 +116,23 @@ public class AuthService {
                         .email(memberDetails.getUsername())
                         .build())
                 .build();
+    }
+
+    public void logout(String accessToken, String username) {
+        // 1. Redis에서 해당 유저의 Refresh Token 삭제
+        if (redisTemplate.opsForValue().get("RT:" + username) != null) {
+            redisTemplate.delete("RT:" + username);
+        }
+
+        // 2. Access Token 유효시간 가지고 와서 BlackList로 저장
+        Long expiration = jwtProvider.getExpiration(accessToken);
+        if (expiration > 0) {
+            redisTemplate.opsForValue().set(
+                    "BL:" + accessToken, // Prefix로 BL(BlackList) 지정
+                    "logout",
+                    expiration,
+                    TimeUnit.MILLISECONDS
+            );
+        }
     }
 }
