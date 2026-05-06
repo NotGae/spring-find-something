@@ -7,7 +7,6 @@ import com.notgae.findsomething.marker.repository.PoliceLostItemRepository;
 import com.notgae.findsomething.marker.repository.PoliceStationMarkerRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,6 +15,7 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -24,13 +24,12 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class PoliceStationSyncService {
 
+    // 🌟 스케줄러와 동일한 포매터 추가
+    private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd");
     private final PoliceStationQueryService policeStationQueryService;
     private final PoliceLostItemRepository policeLostItemRepository;
     private final PoliceStationMarkerRepository policeStationMarkerRepository;
     private final RedisTemplate<String, String> redisTemplate;
-
-    // 🌟 스케줄러와 동일한 포매터 추가
-    private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd");
 
     @Transactional
     // redisTemplate로 직접 해당 stationId + page들 전부 캐시 초기화.
@@ -85,11 +84,18 @@ public class PoliceStationSyncService {
 
         Set<String> existingIds = policeLostItemRepository.findExistingIdsIn(incomingIds);
 
+
         // 4. 새 데이터 Entity 변환 및 저장
         List<PoliceLostItem> newItemsToSave = new ArrayList<>();
+
+        Set<String> memoryDuplicationCheck = new HashSet<>();
+
         for (PoliceItemDto dto : validItems) {
-            if (!existingIds.contains(dto.getAtcId())) {
+            String atcId = dto.getAtcId();
+
+            if (!existingIds.contains(atcId) && !memoryDuplicationCheck.contains(atcId)) {
                 newItemsToSave.add(convertToEntity(dto, station));
+                memoryDuplicationCheck.add(atcId); // 방금 대기열에 넣었다고 기록!
             }
         }
 
