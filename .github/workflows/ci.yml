@@ -73,6 +73,11 @@ jobs:
         # 🌟 npm ci 에러 방지를 위해 npm install로 변경
         run: npm install
 
+      - name: Create .env file for React
+        run: |
+          echo "VITE_KAKAO_DEFAULT_JS_KEY=${{ secrets.VITE_KAKAO_DEFAULT_JS_KEY }}" >> .env
+          echo "VITE_API_BASE_URL=https://findlostitem.xyz" >> .env
+
       - name: Build Vite App
         run: npm run build
 
@@ -111,7 +116,7 @@ jobs:
           key: ${{ secrets.EC2_SSH_KEY }}
           port: ${{ secrets.EC2_PORT }}
           # 🌟 [수정됨] source에 .env 파일을 추가합니다!
-          source: "docker-compose.yml, nginx/nginx.conf, .env"
+          source: "docker-compose.yml, nginx/nginx.conf"
           target: "/home/${{ secrets.EC2_USER }}/findsomething"
 
       # 3. EC2에 SSH로 접속하여 도커 명령어를 실행합니다.
