@@ -102,14 +102,6 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      # 🌟 [추가됨] 1. 러너 환경에서 .env 파일을 동적으로 생성합니다.
-      - name: Create .env file
-        run: |
-          echo "DOCKER_USERNAME=${{ secrets.DOCKER_USERNAME }}" >> .env
-          # 만약 DB 비밀번호나 다른 환경 변수가 더 필요하다면 아래처럼 추가하세요!
-          # echo "DB_PASSWORD=${{ secrets.DB_PASSWORD }}" >> .env
-          # echo "JWT_SECRET=${{ secrets.JWT_SECRET }}" >> .env
-
       # 2. SCP를 이용해 EC2로 설정 파일들과 .env 파일을 복사합니다.
       - name: Copy files to EC2
         uses: appleboy/scp-action@v0.1.7
@@ -119,7 +111,7 @@ jobs:
           key: ${{ secrets.EC2_SSH_KEY }}
           port: ${{ secrets.EC2_PORT }}
           # 🌟 [수정됨] source에 .env 파일을 추가합니다!
-          source: "docker-compose.yml, nginx.conf, .env"
+          source: "docker-compose.yml, nginx/nginx.conf, .env"
           target: "/home/${{ secrets.EC2_USER }}/findsomething"
 
       # 3. EC2에 SSH로 접속하여 도커 명령어를 실행합니다.
