@@ -29,7 +29,7 @@ services:
 
   # ✅ 새로 추가된 스프링 부트 앱 서비스
   app:
-    image: ${DOCKER_USERNAME}/find-something-app:latest
+    image: ${DOCKER_USERNAME}/findsomething-backend:latest
     container_name: find-something-spring-app
     ports:
       - "8080:8080" # 외부(내 PC) 8080 포트를 도커 내부 8080으로 연결
@@ -51,3 +51,24 @@ services:
       # ⭐ 도커 안에서는 localhost 대신 컨테이너 이름을 사용해야 하므로 환경변수 덮어쓰기!
       - REDIS_HOST=redis
       - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:29092
+
+    # 4. Frontend (React)
+  frontend:
+    # 🌟 도커 허브에서 프론트엔드 이미지 가져오기
+    image: ${DOCKER_USERNAME}/findsomething-frontend:latest
+    container_name: find-something-react-app
+    depends_on:
+      - app
+    # 외부로 직접 포트를 열지 않습니다! 문지기(nginx)를 통해서만 접속되게 합니다.
+
+  # 5. Gateway (문지기 Nginx)
+  nginx:
+    image: nginx:alpine
+    container_name: nginx-gateway
+    ports:
+      - "80:80"    # 외부(사용자)에서 들어오는 80번(HTTP) 포트를 열어줍니다.
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - frontend
+      - app
