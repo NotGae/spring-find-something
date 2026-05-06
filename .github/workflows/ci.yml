@@ -94,11 +94,29 @@ jobs:
   # 3. 배포 (CD) 작업 - EC2에서 완성된 이미지 다운 및 실행
   # ---------------------------------------------
   deploy:
-    needs: [backend-build, frontend-build]
+    needs: [ backend-build, frontend-build ]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
 
     steps:
+      # 1. 러너(GitHub Actions) 환경에 코드를 체크아웃 합니다.
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # 2. SCP를 이용해 EC2로 docker-compose.yml 파일만 복사합니다.
+      - name: Copy docker-compose.yml to EC2
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          port: ${{ secrets.EC2_PORT }}
+          # 🌟 EC2로 보낼 파일들을 지정합니다. (여러 개면 쉼표로 구분: "docker-compose.yml, nginx.conf")
+          source: "docker-compose.yml, nginx.conf"
+          # EC2의 어느 폴더에 넣을지 지정합니다.
+          target: "/home/${{ secrets.EC2_USER }}/findsomething"
+
+      # 3. EC2에 SSH로 접속하여 도커 명령어를 실행합니다.
       - name: Deploy to EC2
         uses: appleboy/ssh-action@v1.0.3
         with:
@@ -109,12 +127,11 @@ jobs:
           script: |
             cd /home/${{ secrets.EC2_USER }}/findsomething
             
-            # 1. 깃허브에서 바뀐 설정 파일(docker-compose.yml 등)만 가볍게 가져옵니다.
-            git pull origin main
+            # git pull은 삭제되었습니다! (위 스텝에서 파일만 전송받았으므로)
             
-            # 2. 도커 허브에서 방금 구운 최신 이미지를 다운로드합니다.
+            # 1. 도커 허브에서 방금 구운 최신 이미지를 다운로드합니다.
             docker compose pull
             
-            # 3. 기존 컨테이너를 내리고, 새 이미지를 띄웁니다. (--build 옵션 삭제됨!)
+            # 2. 기존 컨테이너를 내리고, 새 이미지를 띄웁니다.
             docker compose down
             docker compose up -d
