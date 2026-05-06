@@ -91,8 +91,11 @@ jobs:
       - name: Build and Push Frontend Image
         if: github.ref == 'refs/heads/main'
         run: |
-          # react-ui 폴더를 기준으로 빌드합니다.
-          docker build -t ${{ secrets.DOCKER_USERNAME }}/findsomething-frontend:latest .
+          docker build \
+            --build-arg VITE_KAKAO_DEFAULT_JS_KEY="${{ secrets.VITE_KAKAO_DEFAULT_JS_KEY }}" \
+            --build-arg VITE_API_BASE_URL="https://findlostitem.xyz" \
+            -t ${{ secrets.DOCKER_USERNAME }}/findsomething-frontend:latest .
+
           docker push ${{ secrets.DOCKER_USERNAME }}/findsomething-frontend:latest
 
   # ---------------------------------------------
