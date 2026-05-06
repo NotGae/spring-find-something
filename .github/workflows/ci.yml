@@ -99,21 +99,27 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      # 1. 러너(GitHub Actions) 환경에 코드를 체크아웃 합니다.
       - name: Checkout code
         uses: actions/checkout@v4
 
-      # 2. SCP를 이용해 EC2로 docker-compose.yml 파일만 복사합니다.
-      - name: Copy docker-compose.yml to EC2
+      # 🌟 [추가됨] 1. 러너 환경에서 .env 파일을 동적으로 생성합니다.
+      - name: Create .env file
+        run: |
+          echo "DOCKER_USERNAME=${{ secrets.DOCKER_USERNAME }}" >> .env
+          # 만약 DB 비밀번호나 다른 환경 변수가 더 필요하다면 아래처럼 추가하세요!
+          # echo "DB_PASSWORD=${{ secrets.DB_PASSWORD }}" >> .env
+          # echo "JWT_SECRET=${{ secrets.JWT_SECRET }}" >> .env
+
+      # 2. SCP를 이용해 EC2로 설정 파일들과 .env 파일을 복사합니다.
+      - name: Copy files to EC2
         uses: appleboy/scp-action@v0.1.7
         with:
           host: ${{ secrets.EC2_HOST }}
           username: ${{ secrets.EC2_USER }}
           key: ${{ secrets.EC2_SSH_KEY }}
           port: ${{ secrets.EC2_PORT }}
-          # 🌟 EC2로 보낼 파일들을 지정합니다. (여러 개면 쉼표로 구분: "docker-compose.yml, nginx.conf")
-          source: "docker-compose.yml, nginx.conf"
-          # EC2의 어느 폴더에 넣을지 지정합니다.
+          # 🌟 [수정됨] source에 .env 파일을 추가합니다!
+          source: "docker-compose.yml, nginx.conf, .env"
           target: "/home/${{ secrets.EC2_USER }}/findsomething"
 
       # 3. EC2에 SSH로 접속하여 도커 명령어를 실행합니다.
@@ -127,11 +133,7 @@ jobs:
           script: |
             cd /home/${{ secrets.EC2_USER }}/findsomething
             
-            # git pull은 삭제되었습니다! (위 스텝에서 파일만 전송받았으므로)
-            
-            # 1. 도커 허브에서 방금 구운 최신 이미지를 다운로드합니다.
             docker compose pull
             
-            # 2. 기존 컨테이너를 내리고, 새 이미지를 띄웁니다.
             docker compose down
             docker compose up -d
