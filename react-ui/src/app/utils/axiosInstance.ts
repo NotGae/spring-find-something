@@ -1,7 +1,9 @@
 import axios from "axios";
 
 // 환경변수에서 가져온 Base URL (기본값 세팅)
-const BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:8080";
+const BASE_URL = import.meta.env.VITE_API_BASE_URL || "https://findlostitem.xyz";
+
+
 
 const api = axios.create({
   baseURL: BASE_URL,
