@@ -1,5 +1,6 @@
 package com.notgae.findsomething.marker;
 
+import com.notgae.findsomething.dtos.SliceResponse;
 import com.notgae.findsomething.marker.dtos.MarkerResponse;
 import com.notgae.findsomething.marker.dtos.PoliceItemResponse;
 import com.notgae.findsomething.marker.service.MarkerQueryService;
@@ -8,7 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.http.MediaType;
-import org.springframework.security.test.context.support.WithMockUser; // Spring Security 사용 시 필요
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -17,7 +18,8 @@ import java.util.List;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(MarkerController.class)
 class MarkerControllerTest {
@@ -67,7 +69,9 @@ class MarkerControllerTest {
                 .location("서울중부경찰서")
                 .build();
 
-        when(markerQueryService.getPoliceItems(anyLong(), anyInt(), anyInt())).thenReturn(List.of(mockItem));
+        // 예시: List.of(...) 대신 SliceResponse 객체를 생성해서 리턴하도록 수정
+        when(markerQueryService.getPoliceItems(anyLong(), anyInt(), anyInt()))
+                .thenReturn(new SliceResponse<>(List.of(mockItem), true));
 
         // when & then
         mockMvc.perform(get("/api/markers/police/{markerId}/items", 2L)

@@ -29,8 +29,6 @@ services:
 
   # ✅ 새로 추가된 스프링 부트 앱 서비스
   app:
-    build:
-      context: .
     image: ${DOCKER_USERNAME}/find-something-app:latest
     container_name: find-something-spring-app
     ports:
