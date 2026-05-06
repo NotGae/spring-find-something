@@ -43,7 +43,7 @@ export default function MapPage() {
   });
 
   // 상태 관리
-  const [mapInstance, setMapInstance] = useState<kakao.maps.Map | null>(null);
+  const [_mapInstance, setMapInstance] = useState<kakao.maps.Map | null>(null);
   const [mapCenter, setMapCenter] = useState({ lat: 37.5665, lng: 126.978 }); // 기본값: 서울시청
   const [markers, setMarkers] = useState<MarkerData[]>([]);
   const [selectedMarker, setSelectedMarker] = useState<MarkerData | null>(null);
@@ -73,7 +73,7 @@ export default function MapPage() {
         });
         setCategories(response.data);
         setSelectedCategories(response.data); // 처음엔 모든 카테고리를 선택된 상태로 둡니다.
-      } catch (error) {
+      } catch (error: any) {
         if (axios.isCancel(error) || error.name === 'CanceledError' || error.message === 'canceled') {
           return;
         }

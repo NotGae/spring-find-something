@@ -57,9 +57,6 @@ export default function ProfilePage() {
   // 👤 1. 내 정보 연동 (조회 / 수정)
   // ==========================================
   const fetchUserProfile = async (signal?: AbortSignal) => {
-
-    const abortController = new AbortController();
-
     try {
       const response = await api.get('/api/users/me', {
         signal: signal

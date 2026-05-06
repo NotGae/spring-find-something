@@ -24,7 +24,8 @@ interface MarkerData {
   category?: string;
   itemInfo?: LostItem;
   lastSyncedAt?: string;
-  tel?: string; // 🌟 DB에서 받아올 전화번호 필드 추가
+  tel?: string;
+  userId?: string;
 }
 
 interface MarkerPopupProps {
@@ -197,7 +198,7 @@ export default function MarkerPopup({ marker, onClose }: MarkerPopupProps) {
     try {
       const response = await api.post('/api/chats', {
         markerId: item.id,
-        userId: item.itemInfo ? item.itemInfo.userId : item.userId
+        userId: item.userId
       });
 
       const chatId = response.data.chatRoomId;
