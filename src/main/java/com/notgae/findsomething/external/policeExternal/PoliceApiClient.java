@@ -102,11 +102,11 @@ public class PoliceApiClient {
             PoliceApiResponse response =
                     (PoliceApiResponse) unmarshaller.unmarshal(new StringReader(xml));
 
-            if (response == null || response.getBody() == null) {
+            if (response == null || response.body() == null) {
                 return Collections.emptyList();
             }
 
-            return response.getBody().getItems();
+            return response.body().getItems();
 
         } catch (Exception e) {
             log.error("XML 파싱 오류", e);

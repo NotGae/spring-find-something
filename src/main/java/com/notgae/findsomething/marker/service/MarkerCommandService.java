@@ -39,7 +39,7 @@ public class MarkerCommandService {
     public LostItemResponseDto createLostItem(LostItemRequestDto request, Long userId) {
         Member member = memberRepository.getReferenceById(userId);
 
-        String address = request.getLocation() != null ? request.getLocation() : "";
+        String address = request.location() != null ? request.location() : "";
         String[] addressParts = address.split(" ");
 
         String sido = addressParts.length > 0 ? addressParts[0] : "";
@@ -50,36 +50,18 @@ public class MarkerCommandService {
 
         GeometryFactory geometryFactory = new GeometryFactory(new PrecisionModel(), 4326);
         Point locationPoint = geometryFactory.createPoint(
-                new Coordinate(request.getLongitude(), request.getLatitude())
+                new Coordinate(request.longitude(), request.latitude())
         );
 
-        UserMarker userMarker = UserMarker.builder()
-                .user(member)
-                .name(request.getName())
-                .description(request.getDescription())
-                .category(request.getCategory())
-                .lostDate(request.getLostDate())
-                .address(address)
-                .sido(sido)
-                .sigungu(sigungu)
-                .eupmyeondong(eupmyeondong)
-                .latitude(request.getLatitude())
-                .longitude(request.getLongitude())
-                .location(locationPoint)
-                .lostLocationDetail(request.getLocationDetail())
-                .images(request.getImages())
-                .build();
+        UserMarker userMarker = UserMarker.of(request, member, address, sido, sigungu, eupmyeondong, locationPoint);
 
         UserMarker savedMarker = markerRepository.save(userMarker);
 
-        if (request.getImages() != null && !request.getImages().isEmpty()) {
-            s3TempImageService.markAsSaved(request.getImages());
+        if (request.images() != null && !request.images().isEmpty()) {
+            s3TempImageService.markAsSaved(request.images());
         }
 
-        return LostItemResponseDto.builder()
-                .id(savedMarker.getId())
-                .userId(member.getId())
-                .build();
+        return LostItemResponseDto.of(savedMarker.getId(), member.getId());
     }
 
     @CacheEvict(value = "myMarkers", key = "#memberId")
@@ -88,8 +70,6 @@ public class MarkerCommandService {
                 .orElseThrow(() -> new IllegalArgumentException("해당 마커를 찾을 수 없습니다."));
 
         if(marker.isOwner(memberId)) {
-
-            // 🌟 1. S3에서 실제 파일 삭제 (비용 절감)
             if (marker.hasImages()) {
                 try {
                     s3Service.deleteByUrls(marker.getImages());
@@ -98,8 +78,6 @@ public class MarkerCommandService {
                     log.warn("마커 이미지들 S3 삭제 실패 (MarkerId: {}): {}", markerId, e.getMessage());
                 }
             }
-
-            // 🌟 3. 유저님의 의도대로 채팅 보존을 위해 Soft Delete 처리!
             marker.markAsDeleted();
         }
     }

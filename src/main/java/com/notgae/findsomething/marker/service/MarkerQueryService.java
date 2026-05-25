@@ -2,7 +2,9 @@ package com.notgae.findsomething.marker.service;
 
 import com.notgae.findsomething.baseEntity.BaseMapEntity;
 import com.notgae.findsomething.dtos.SliceResponse;
-import com.notgae.findsomething.marker.dtos.*;
+import com.notgae.findsomething.marker.dtos.MarkerResponse;
+import com.notgae.findsomething.marker.dtos.MyMarkerResponse;
+import com.notgae.findsomething.marker.dtos.PoliceItemResponse;
 import com.notgae.findsomething.marker.entity.PoliceLostItem;
 import com.notgae.findsomething.marker.entity.PoliceStationMarker;
 import com.notgae.findsomething.marker.entity.UserMarker;
@@ -11,13 +13,18 @@ import com.notgae.findsomething.marker.repository.PoliceLostItemRepository;
 import com.notgae.findsomething.marker.repository.PoliceStationMarkerRepository;
 import com.notgae.findsomething.marker.repository.UserMarkerRepository;
 import lombok.RequiredArgsConstructor;
-import org.locationtech.jts.geom.*;
+import org.locationtech.jts.geom.Coordinate;
+import org.locationtech.jts.geom.GeometryFactory;
+import org.locationtech.jts.geom.Polygon;
+import org.locationtech.jts.geom.PrecisionModel;
 import org.springframework.cache.annotation.Cacheable;
-import org.springframework.data.domain.*;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -64,17 +71,7 @@ public class MarkerQueryService {
         Slice<PoliceLostItem> items = policeLostItemRepository.findByPoliceStationRawId(policeStation.getId(), pageable);
 
         List<PoliceItemResponse> responses = items.stream()
-                .map(item -> PoliceItemResponse.builder()
-                        .id(item.getAtcId())
-                        .name(item.getPrdtNm())
-                        .description(item.getFdSbjt())
-                        .category(item.getCategoryName())
-                        .images(item.getFdFilePathImg() != null && !item.getFdFilePathImg().isEmpty()
-                                ? List.of(item.getFdFilePathImg())
-                                : Collections.emptyList())
-                        .lostDate(item.getFdYmd())
-                        .location(policeStation.getName())
-                        .build())
+                .map(item -> PoliceItemResponse.of(item, policeStation))
                 .collect(Collectors.toList());
 
         return new SliceResponse<>(responses, items.hasNext());

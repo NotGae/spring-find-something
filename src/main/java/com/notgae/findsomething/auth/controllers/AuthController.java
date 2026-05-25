@@ -32,9 +32,7 @@ public class AuthController {
     public ResponseEntity<TokenResponse> register(@Valid @RequestBody RegisterForm form) {
         memberCommandService.saveMember(form);
 
-        LoginRequest loginRequest = new LoginRequest();
-        loginRequest.setEmail(form.getEmail());
-        loginRequest.setPassword(form.getPassword());
+        LoginRequest loginRequest = LoginRequest.of(form.email(), form.password());
 
         TokenResponse tokenResponse = authService.login(loginRequest);
 

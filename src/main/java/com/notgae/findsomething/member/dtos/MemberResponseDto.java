@@ -1,28 +1,35 @@
 package com.notgae.findsomething.member.dtos;
 
-import lombok.AllArgsConstructor;
+import com.notgae.findsomething.member.Member;
 import lombok.Builder;
-import lombok.Getter;
-import lombok.Setter;
 
-//Response:
-//        {
-//        "id": "user_id",
-//        "email": "user@example.com",
-//        "name": "홍길동",
-//        "profileImage": "https://cdn.example.com/profile.jpg",
-//        "provider": "LOCAL" // LOCAL, KAKAO, GOOGLE 등
-//        }
-
-@Getter
-@Setter
 @Builder
-@AllArgsConstructor
-public class MemberResponseDto {
-    private Long id;
-    private String email;
-    private String displayName;
-    private String profileImage;
-    private String provider;
-    private String role;
+public record MemberResponseDto(
+        Long id,
+        String email,
+        String displayName,
+        String profileImage,
+        String provider,
+        String role
+) {
+    public static MemberResponseDto from(MemberDetails auth) {
+        return MemberResponseDto.builder()
+                .id(auth.getId())
+                .email(auth.getEmail())
+                .role(auth.getRole())
+                .displayName(auth.getDisplayName())
+                .profileImage(auth.getPicture())
+                .provider(auth.getProvider())
+                .build();
+    }
+    public static MemberResponseDto from(Member auth) {
+        return MemberResponseDto.builder()
+                .id(auth.getId())
+                .email(auth.getEmail())
+                .role(auth.getRole().name())
+                .displayName(auth.getDisplayName())
+                .profileImage(auth.getPicture())
+                .provider(auth.getProvider())
+                .build();
+    }
 }

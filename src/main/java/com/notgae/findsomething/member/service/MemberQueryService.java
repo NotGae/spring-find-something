@@ -19,13 +19,6 @@ public class MemberQueryService {
         Member member = memberRepository.findById(memberId)
                 .orElseThrow(() -> new ResourceNotFoundException("회원을 찾을 수 없습니다."));
 
-        return MemberResponseDto.builder()
-                .id(member.getId())
-                .displayName(member.getDisplayName())
-                .role(member.getRole().name())
-                .email(member.getEmail())
-                .profileImage(member.getPicture())
-                .provider(member.getProvider())
-                .build();
+        return MemberResponseDto.from(member);
     }
 }

@@ -4,42 +4,24 @@ import com.notgae.findsomething.member.Member;
 import com.notgae.findsomething.member.MemberStatus;
 import com.notgae.findsomething.role.Role;
 import lombok.Builder;
-import lombok.Getter;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.util.Map;
 import java.util.UUID;
 
-@Getter
-public class OAuthAttributes {
-
-    private Map<String, Object> attributes;
-    private String nameAttributeKey;
-    private String name;
-    private String email;
-    private String picture;
-    private String provider;
-    private String providerId;
-
-    @Builder
-    public OAuthAttributes(Map<String, Object> attributes, String nameAttributeKey, String name, String email, String picture, String provider, String providerId) {
-        this.attributes = attributes;
-        this.nameAttributeKey = nameAttributeKey;
-        this.name = name;
-        this.email = email;
-        this.picture = picture;
-        this.provider = provider;
-        this.providerId = providerId;
-    }
-
-    // 서비스 구분 (google, naver, kakao)
+@Builder
+public record OAuthAttributes(
+        Map<String, Object> attributes,
+        String nameAttributeKey,
+        String name,
+        String email,
+        String picture,
+        String provider,
+        String providerId
+) {
     public static OAuthAttributes of(String registrationId, String userNameAttributeName, Map<String, Object> attributes) {
-        if ("naver".equals(registrationId)) {
-            return ofNaver("id", attributes);
-        }
-        if ("kakao".equals(registrationId)) {
-            return ofKakao("id", attributes);
-        }
+        if ("naver".equals(registrationId)) return ofNaver("id", attributes);
+        if ("kakao".equals(registrationId)) return ofKakao("id", attributes);
         return ofGoogle(userNameAttributeName, attributes);
     }
 
@@ -55,10 +37,9 @@ public class OAuthAttributes {
                 .build();
     }
 
+    @SuppressWarnings("unchecked")
     private static OAuthAttributes ofNaver(String userNameAttributeName, Map<String, Object> attributes) {
-        // 네이버는 response 내부에 정보가 있음
         Map<String, Object> response = (Map<String, Object>) attributes.get("response");
-
         return OAuthAttributes.builder()
                 .name((String) response.get("nickname"))
                 .email((String) response.get("email"))
@@ -70,18 +51,13 @@ public class OAuthAttributes {
                 .build();
     }
 
+    @SuppressWarnings("unchecked")
     private static OAuthAttributes ofKakao(String userNameAttributeName, Map<String, Object> attributes) {
-        // 카카오는 kakao_account -> profile 구조
         Map<String, Object> kakaoAccount = (Map<String, Object>) attributes.get("kakao_account");
         Map<String, Object> profile = (Map<String, Object>) kakaoAccount.get("profile");
-
-        String email = kakaoAccount.containsKey("email")
-                ? (String) kakaoAccount.get("email")
-                : null;
-
         return OAuthAttributes.builder()
                 .name((String) profile.get("nickname"))
-                .email(email)
+                .email((String) kakaoAccount.get("email"))
                 .picture((String) profile.get("profile_image_url"))
                 .provider("kakao")
                 .providerId(String.valueOf(attributes.get("id")))
@@ -90,12 +66,10 @@ public class OAuthAttributes {
                 .build();
     }
 
-    // User 엔티티 생성
     public Member toEntity(PasswordEncoder passwordEncoder) {
-        String encodedPassword = passwordEncoder.encode(UUID.randomUUID().toString());
         return Member.builder()
                 .displayName(name)
-                .password(encodedPassword)
+                .password(passwordEncoder.encode(UUID.randomUUID().toString()))
                 .email(email)
                 .picture(picture)
                 .provider(provider)

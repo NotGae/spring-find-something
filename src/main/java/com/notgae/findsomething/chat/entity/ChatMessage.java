@@ -43,4 +43,13 @@ public class ChatMessage {
 
     @CreatedDate
     private LocalDateTime createdAt;
+
+    public static ChatMessage of(ChatRoom chatRoom, Member sender, String content, String imageUrl) {
+        return ChatMessage.builder()
+                .chatRoom(chatRoom)
+                .sender(sender)
+                .content(content)
+                .imageUrl(imageUrl)
+                .build();
+    }
 }

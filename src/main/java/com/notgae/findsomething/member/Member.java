@@ -26,11 +26,10 @@ public class Member {
     @Column(unique = true, nullable = false)
     private String displayName;
 
-    // ✅ OAuth2 관련 필드
-    private String provider;   // google, kakao, naver
-    private String providerId; // sub, id 등 고유 식별자
+    private String provider;
+    private String providerId;
 
-    private String picture; // ✅ 프로필 이미지
+    private String picture;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, columnDefinition = "varchar(255) default 'ACTIVE'")
@@ -61,11 +60,13 @@ public class Member {
         this.status = status == null ? MemberStatus.ACTIVE : status;
     }
 
-    @Builder
-    private Member(String displayName, String password, Role role) {
-        this.displayName = displayName;
-        this.password = password;
-        this.role = role;
+    public static Member of(String email, String name, String hashedPassword, Role role) {
+        return Member.builder()
+                .email(email)
+                .displayName(name)
+                .password(hashedPassword)
+                .role(role)
+                .build();
     }
 
     public void updateDisplayName(String displayName) {

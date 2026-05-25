@@ -42,16 +42,16 @@ public class CustomOAuth2UserService implements OAuth2UserService<OAuth2UserRequ
         // 사용자 저장 또는 업데이트
         Member member = saveOrUpdate(attributes);
 
-        return new MemberDetails(member, attributes.getAttributes());
+        return new MemberDetails(member, attributes.attributes());
     }
 
     private Member saveOrUpdate(OAuthAttributes attributes) {
         // 1. 소셜 ID로 가입된 회원이 있는지 먼저 확인
-        Member member = memberRepository.findByProviderAndProviderId(attributes.getProvider(), attributes.getProviderId())
+        Member member = memberRepository.findByProviderAndProviderId(attributes.provider(), attributes.providerId())
                 .orElseGet(() -> {
                     // 2. 없다면, 이메일로 가입된 회원이 있는지 확인 (계정 연동)
-                    return memberRepository.findByEmail(attributes.getEmail())
-                            .map(entity -> entity.linkSocial(attributes.getProvider(), attributes.getProviderId()))
+                    return memberRepository.findByEmail(attributes.email())
+                            .map(entity -> entity.linkSocial(attributes.provider(), attributes.providerId()))
                             .orElse(attributes.toEntity(passwordEncoder)); // 3. 그것도 없다면 신규 생성
                 });
 
@@ -60,7 +60,7 @@ public class CustomOAuth2UserService implements OAuth2UserService<OAuth2UserRequ
         }
 
         // 프로필 사진 업데이트
-        member.updatePicture(attributes.getPicture());
+        member.updatePicture(attributes.picture());
 
         Member savedMember = memberRepository.saveAndFlush(member);
 

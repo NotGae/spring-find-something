@@ -30,7 +30,7 @@ public class AuthService {
     public TokenResponse login(LoginRequest loginRequest) {
         // 1. Login ID/PW 를 기반으로 AuthenticationToken 생성
         UsernamePasswordAuthenticationToken authenticationToken =
-                new UsernamePasswordAuthenticationToken(loginRequest.getEmail(), loginRequest.getPassword());
+                new UsernamePasswordAuthenticationToken(loginRequest.email(), loginRequest.password());
 
         // 2. 실제 검증 (사용자 비밀번호 체크) 이 이루어지는 부분
         //    authenticate 메서드가 실행될 때 CustomUserDetailsService 에서 만든 loadUserByUsername 메서드가 실행됨
@@ -66,7 +66,7 @@ public class AuthService {
 
     @Transactional
     public TokenResponse reissue(TokenRefreshRequest request) {
-        String refreshToken = request.getRefreshToken();
+        String refreshToken = request.refreshToken();
 
         // 1. Refresh Token 검증
         if (!jwtProvider.validateToken(refreshToken)) {

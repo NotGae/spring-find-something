@@ -49,13 +49,21 @@ public class ChatRoom {
     @CreatedDate
     private LocalDateTime createdAt;
 
+    public static ChatRoom of(UserMarker targetMarker, Member ownerMember, Member inquirerMember) {
+        return ChatRoom.builder()
+                .marker(targetMarker)
+                .owner(ownerMember)
+                .inquirer(inquirerMember)
+                .build();
+    }
+
     public void updateLastMessage(String message, LocalDateTime time, Long senderId, boolean isOtherUserPresent) {
         this.lastMessage = message;
         this.lastMessageTime = time;
 
         // 보낸 사람이 주인이면 문의자의 안읽음 카운트 증가, 반대면 주인의 카운트 증가
         if (!isOtherUserPresent) {
-            if (this.owner.getId().equals(senderId)) {
+            if (isOwner(senderId)) {
                 this.inquirerUnreadCount++;
             } else {
                 this.ownerUnreadCount++;
@@ -79,12 +87,19 @@ public class ChatRoom {
     }
 
     public Member getOtherUser(Long currentUserId) {
-        if (this.owner.getId().equals(currentUserId)) {
+        if (isOwner(currentUserId)) {
             return this.inquirer;
         }
         return this.owner;
     }
+
     public boolean isOwner(Long currentUserId) {
         return this.owner.getId().equals(currentUserId);
+    }
+    public String getMarkerName() {
+        return this.marker.getName();
+    }
+    public String getMarkerFirstImage() {
+        return this.getMarker().getFirstImage();
     }
 }

@@ -39,7 +39,7 @@ public class PoliceDataKafkaConsumer {
         try {
             // 1. 이번 배치로 들어온 모든 atcId 목록 추출
             List<String> incomingAtcIds = dtos.stream()
-                    .map(PoliceItemKafkaDto::getAtcId)
+                    .map(PoliceItemKafkaDto::atcId)
                     .toList();
 
             // 2. DB에 이미 존재하는 ID들을 단 한 번의 쿼리로 조회
@@ -47,10 +47,10 @@ public class PoliceDataKafkaConsumer {
 
             // 3. 중복되지 않은 '신규' 데이터만 필터링
             List<PoliceItemKafkaDto> newDtos = dtos.stream()
-                    .filter(dto -> !existingIds.contains(dto.getAtcId())) // 1차: DB 중복 제거
+                    .filter(dto -> !existingIds.contains(dto.atcId())) // 1차: DB 중복 제거
                     // 2차: 현재 배치(List) 안에 똑같은 atcId가 또 있다면 1개만 남김
                     .collect(Collectors.toMap(
-                            PoliceItemKafkaDto::getAtcId,
+                            PoliceItemKafkaDto::atcId,
                             dto -> dto,
                             (existing, replacement) -> existing // 중복 발생 시 앞의 데이터를 유지
                     ))
@@ -65,7 +65,7 @@ public class PoliceDataKafkaConsumer {
 
             // 4. 신규 데이터에 필요한 모든 PoliceStation ID를 중복 없이 추출
             Set<Long> requiredStationIds = newDtos.stream()
-                    .map(PoliceItemKafkaDto::getPoliceStationId)
+                    .map(PoliceItemKafkaDto::policeStationId)
                     .collect(Collectors.toSet());
 
             // 5. 🚀 필요한 모든 PoliceStationMarker를 단 한 번의 쿼리로 조회하여 Map으로 변환 (두 번째 N+1 문제 해결!)
@@ -75,24 +75,15 @@ public class PoliceDataKafkaConsumer {
             // 6. 신규 엔티티 리스트 생성
             List<PoliceLostItem> newItemsToSave = newDtos.stream()
                     .map(dto -> {
-                        PoliceStationMarker station = stationMap.get(dto.getPoliceStationId());
+                        PoliceStationMarker station = stationMap.get(dto.policeStationId());
                         if (station == null) {
                             // 이 경우는 데이터 정합성에 문제가 있는 상황. 로그를 남기고 건너뛴다.
-                            log.warn("DB에 존재하지 않는 경찰서 ID가 참조되었습니다. 건너뜁니다. PoliceStationId: {}", dto.getPoliceStationId());
+                            log.warn("DB에 존재하지 않는 경찰서 ID가 참조되었습니다. 건너뜁니다. PoliceStationId: {}", dto.policeStationId());
                             return null;
                         }
-                        return PoliceLostItem.builder()
-                                .atcId(dto.getAtcId())
-                                .prdtNm(dto.getPrdtNm())
-                                .fdSbjt(dto.getFdSbjt())
-                                .categoryName(dto.getCategoryName())
-                                .fdFilePathImg(dto.getFdFilePathImg())
-                                .fdYmd(dto.getFdYmd())
-                                .clrNm(dto.getClrNm())
-                                .policeStation(station) // ✅ 이제 루프 안에서 DB 조회를 하지 않음
-                                .build();
+                        return PoliceLostItem.of(dto, station);
                     })
-                    .filter(Objects::nonNull) // station이 null인 경우를 안전하게 제외
+                    .filter(Objects::nonNull)
                     .toList();
 
             // 7. 리스트를 한 번에 저장 (Batch Insert)

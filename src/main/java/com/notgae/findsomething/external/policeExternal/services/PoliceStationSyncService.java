@@ -63,19 +63,19 @@ public class PoliceStationSyncService {
         List<PoliceItemDto> validItems = apiItems.stream()
                 .filter(dto -> {
                     try {
-                        if (dto.getFdYmd() == null || dto.getFdYmd().isEmpty()) {
+                        if (dto.fdYmd() == null || dto.fdYmd().isEmpty()) {
                             return false; // 날짜가 아예 없으면 버림
                         }
-                        LocalDate fdYmd = LocalDate.parse(dto.getFdYmd(), DATE_FORMATTER);
+                        LocalDate fdYmd = LocalDate.parse(dto.fdYmd(), DATE_FORMATTER);
                         return !fdYmd.isBefore(oneYearAgo); // 1년 전보다 이전 날짜가 '아닌' 것만 통과
                     } catch (Exception e) {
-                        log.warn("날짜 파싱 실패로 데이터 동기화 스킵: atcId={}, fdYmd={}", dto.getAtcId(), dto.getFdYmd());
+                        log.warn("날짜 파싱 실패로 데이터 동기화 스킵: atcId={}, fdYmd={}", dto.atcId(), dto.fdYmd());
                         return false; // 날짜 형식이 이상한 데이터 버림
                     }
                 })
                 .toList();
 
-        List<String> incomingIds = validItems.stream().map(PoliceItemDto::getAtcId).toList();
+        List<String> incomingIds = validItems.stream().map(PoliceItemDto::atcId).toList();
 
         // 유효한 데이터가 없으면 바로 리턴하여 불필요한 DB 쿼리 방지
         if (incomingIds.isEmpty()) {
@@ -91,11 +91,13 @@ public class PoliceStationSyncService {
         Set<String> memoryDuplicationCheck = new HashSet<>();
 
         for (PoliceItemDto dto : validItems) {
-            String atcId = dto.getAtcId();
+            String atcId = dto.atcId();
 
             if (!existingIds.contains(atcId) && !memoryDuplicationCheck.contains(atcId)) {
-                newItemsToSave.add(convertToEntity(dto, station));
-                memoryDuplicationCheck.add(atcId); // 방금 대기열에 넣었다고 기록!
+                PoliceLostItem entity = PoliceLostItem.of(dto, station);
+
+                newItemsToSave.add(entity);
+                memoryDuplicationCheck.add(atcId);
             }
         }
 
@@ -111,18 +113,5 @@ public class PoliceStationSyncService {
         } else {
             return "현재 이 관서의 모든 최신 분실물이 이미 반영되어 있습니다.";
         }
-    }
-
-    private PoliceLostItem convertToEntity(PoliceItemDto dto, PoliceStationMarker station) {
-        return PoliceLostItem.builder()
-                .atcId(dto.getAtcId())
-                .prdtNm(dto.getPrdtNm())
-                .fdSbjt(dto.getFdSbjt())
-                .categoryName(dto.getCategoryName())
-                .fdFilePathImg(dto.getFdFilePathImg())
-                .fdYmd(dto.getFdYmd()) // 필터링에서 이미 검증했으므로 안전하게 들어감
-                .clrNm(dto.getClrNm())
-                .policeStation(station)
-                .build();
     }
 }

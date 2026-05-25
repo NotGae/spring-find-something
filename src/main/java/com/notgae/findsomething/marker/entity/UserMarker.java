@@ -1,6 +1,7 @@
 package com.notgae.findsomething.marker.entity;
 
 import com.notgae.findsomething.baseEntity.BaseMapEntity;
+import com.notgae.findsomething.marker.dtos.LostItemRequestDto;
 import com.notgae.findsomething.marker.enums.Category;
 import com.notgae.findsomething.marker.enums.UserMarkerStatus;
 import com.notgae.findsomething.member.Member;
@@ -9,6 +10,7 @@ import lombok.*;
 import lombok.experimental.SuperBuilder;
 import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.SQLRestriction;
+import org.locationtech.jts.geom.Point;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -60,15 +62,38 @@ public class UserMarker extends BaseMapEntity {
     @Builder.Default // ✅ 빌더 사용 시 리스트 초기화 방어
     private List<String> images = new ArrayList<>();
 
+    public static UserMarker of(LostItemRequestDto request,
+                                Member member, String address, String sido, String sigungu,
+                                String eupmyeondong, Point locationPoint) {
+        return UserMarker.builder()
+                .user(member)
+                .name(request.name())
+                .description(request.description())
+                .category(request.category())
+                .lostDate(request.lostDate())
+                .address(address)
+                .sido(sido)
+                .sigungu(sigungu)
+                .eupmyeondong(eupmyeondong)
+                .latitude(request.latitude())
+                .longitude(request.longitude())
+                .location(locationPoint)
+                .lostLocationDetail(request.locationDetail())
+                .images(request.images())
+                .build();
+    }
+
     public List<String> getImages() {
         if (this.images == null) {
             return Collections.emptyList();
         }
         return Collections.unmodifiableList(this.images); // 외부에서 .add() 나 .clear() 시도 시 예외 발생!
     }
+
     public String getFirstImage() {
         return (this.images != null && !this.images.isEmpty()) ? this.images.get(0) : null;
     }
+
     public boolean hasImages() {
         return this.images != null && !this.images.isEmpty();
     }

@@ -50,6 +50,19 @@ public class MemberDetails implements UserDetails, OAuth2User, Serializable {
         this.attributes = attributes;
     }
 
+    public static MemberDetails from(Member member) {
+        return MemberDetails.builder()
+                .id(member.getId())
+                .email(member.getEmail())
+                .displayName(member.getDisplayName())
+                .provider(member.getProvider())
+                .picture(member.getPicture())
+                .password(member.getPassword())
+                .role(member.getRole().name())
+                .enabled(member.isEnabled())
+                .build();
+    }
+
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
         // roles 리스트의 각 문자열을 SimpleGrantedAuthority 객체로 변환하여 반환

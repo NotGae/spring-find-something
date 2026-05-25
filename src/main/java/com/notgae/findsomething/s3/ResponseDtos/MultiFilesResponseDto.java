@@ -1,20 +1,13 @@
 package com.notgae.findsomething.s3.ResponseDtos;
 
-import lombok.Getter;
-import lombok.Setter;
+import lombok.Builder;
 
-@Getter
-@Setter
-public class MultiFilesResponseDto {
-    private String filename;
-    private String url;
-
-    private MultiFilesResponseDto() {}
-
+@Builder
+public record MultiFilesResponseDto(
+        String filename,
+        String url
+) {
     public static MultiFilesResponseDto of(String filename, String url) {
-        MultiFilesResponseDto r = new MultiFilesResponseDto();
-        r.setFilename(filename);
-        r.setUrl(url);
-        return r;
+        return new MultiFilesResponseDto(filename, url);
     }
 }

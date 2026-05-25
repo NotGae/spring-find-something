@@ -101,39 +101,39 @@ jobs:
   # ---------------------------------------------
   # 3. 배포 (CD) 작업 - EC2에서 완성된 이미지 다운 및 실행
   # ---------------------------------------------
-  deploy:
-    needs: [ backend-build, frontend-build ]
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      # 2. SCP를 이용해 EC2로 설정 파일들과 .env 파일을 복사합니다.
-      - name: Copy files to EC2
-        uses: appleboy/scp-action@v0.1.7
-        with:
-          host: ${{ secrets.EC2_HOST }}
-          username: ${{ secrets.EC2_USER }}
-          key: ${{ secrets.EC2_SSH_KEY }}
-          port: ${{ secrets.EC2_PORT }}
-          # 🌟 [수정됨] source에 .env 파일을 추가합니다!
-          source: "docker-compose.yml, nginx/nginx.conf"
-          target: "/home/${{ secrets.EC2_USER }}/findsomething"
-
-      # 3. EC2에 SSH로 접속하여 도커 명령어를 실행합니다.
-      - name: Deploy to EC2
-        uses: appleboy/ssh-action@v1.0.3
-        with:
-          host: ${{ secrets.EC2_HOST }}
-          username: ${{ secrets.EC2_USER }}
-          key: ${{ secrets.EC2_SSH_KEY }}
-          port: ${{ secrets.EC2_PORT }}
-          script: |
-            cd /home/${{ secrets.EC2_USER }}/findsomething
-            
-            docker compose pull
-            
-            docker compose down
-            docker compose up -d
+#  deploy:
+#    needs: [ backend-build, frontend-build ]
+#    if: github.ref == 'refs/heads/main'
+#    runs-on: ubuntu-latest
+#
+#    steps:
+#      - name: Checkout code
+#        uses: actions/checkout@v4
+#
+#      # 2. SCP를 이용해 EC2로 설정 파일들과 .env 파일을 복사합니다.
+#      - name: Copy files to EC2
+#        uses: appleboy/scp-action@v0.1.7
+#        with:
+#          host: ${{ secrets.EC2_HOST }}
+#          username: ${{ secrets.EC2_USER }}
+#          key: ${{ secrets.EC2_SSH_KEY }}
+#          port: ${{ secrets.EC2_PORT }}
+#          # 🌟 [수정됨] source에 .env 파일을 추가합니다!
+#          source: "docker-compose.yml, nginx/nginx.conf"
+#          target: "/home/${{ secrets.EC2_USER }}/findsomething"
+#
+#      # 3. EC2에 SSH로 접속하여 도커 명령어를 실행합니다.
+#      - name: Deploy to EC2
+#        uses: appleboy/ssh-action@v1.0.3
+#        with:
+#          host: ${{ secrets.EC2_HOST }}
+#          username: ${{ secrets.EC2_USER }}
+#          key: ${{ secrets.EC2_SSH_KEY }}
+#          port: ${{ secrets.EC2_PORT }}
+#          script: |
+#            cd /home/${{ secrets.EC2_USER }}/findsomething
+#
+#            docker compose pull
+#
+#            docker compose down
+#            docker compose up -d

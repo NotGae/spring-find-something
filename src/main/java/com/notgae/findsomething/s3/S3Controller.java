@@ -6,7 +6,6 @@ import com.notgae.findsomething.s3.ResponseDtos.MultiFilesResponseDto;
 import com.notgae.findsomething.s3.dtos.FileInfoDto;
 import com.notgae.findsomething.s3.requestDtos.MultiFilesRequestDto;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -14,7 +13,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 
@@ -31,13 +29,13 @@ public class S3Controller {
     public ResponseEntity<String> getURL(@RequestBody FileInfoDto request,
                                          @AuthenticationPrincipal MemberDetails auth){
 
-        RateLimiterService.Policy policy = "CHAT".equalsIgnoreCase(request.getImageType().name())
+        RateLimiterService.Policy policy = "CHAT".equalsIgnoreCase(request.imageType().name())
                 ? RateLimiterService.Policy.CHAT_IMAGE_UPLOAD
                 : RateLimiterService.Policy.MARKER_IMAGE_UPLOAD;
 
         rateLimiterService.checkAllowed(policy, auth.getId().toString());
 
-        String key = s3Service.generateKey(request.getImageType(), request.getFilename());
+        String key = s3Service.generateKey(request.imageType(), request.filename());
         String presignedUrl = s3Service.createPresignedUrl(key);
         return ResponseEntity.ok(presignedUrl);
     }
@@ -45,10 +43,10 @@ public class S3Controller {
     public ResponseEntity<List<MultiFilesResponseDto>> getURLs(@RequestBody MultiFilesRequestDto requestDto,
                                                                @AuthenticationPrincipal MemberDetails auth) {
 
-        int fileCount = requestDto.getFiles().size();
+        int fileCount = requestDto.getSize();
         if (fileCount == 0) return ResponseEntity.ok(List.of()); // 빈 배열 방어
 
-        String imageType = requestDto.getFiles().get(0).getImageType().name();
+        String imageType = requestDto.getImageType();
         RateLimiterService.Policy policy = "CHAT".equalsIgnoreCase(imageType)
                 ? RateLimiterService.Policy.CHAT_IMAGE_UPLOAD
                 : RateLimiterService.Policy.MARKER_IMAGE_UPLOAD;
@@ -56,11 +54,11 @@ public class S3Controller {
         // 🌟 파일 개수(fileCount)만큼 한 번에 차감합니다!
         rateLimiterService.checkAllowed(policy, auth.getId().toString(), fileCount);
 
-        List<MultiFilesResponseDto> result = requestDto.getFiles().stream()
+        List<MultiFilesResponseDto> result = requestDto.files().stream()
                 .map(dto -> {
-                    String key = s3Service.generateKey(dto.getImageType(), dto.getFilename());
+                    String key = s3Service.generateKey(dto.imageType(), dto.filename());
                     String url = s3Service.createPresignedUrl(key);
-                    return MultiFilesResponseDto.of(dto.getFilename(), url);
+                    return MultiFilesResponseDto.of(dto.filename(), url);
                 })
                 .toList();
         return ResponseEntity.ok(result);

@@ -29,17 +29,11 @@ public class ChatKafkaConsumer {
     @KafkaListener(topics = "chat-message-topic", groupId = "chat-group")
     public void consumeChatMessage(ChatMessageEventDto event) {
         try {
-            ChatRoom room = chatRoomRepository.getReferenceById(event.getChatRoomId());
-            Member sender = memberRepository.getReferenceById(event.getSenderId());
+            ChatRoom room = chatRoomRepository.getReferenceById(event.chatRoomId());
+            Member sender = memberRepository.getReferenceById(event.senderId());
 
-//            if (room != null && sender != null) {
-                // 1. 메시지 DB 저장
-            ChatMessage message = ChatMessage.builder()
-                    .chatRoom(room)
-                    .sender(sender)
-                    .content(event.getContent())
-                    .imageUrl(event.getImageUrl())
-                    .build();
+            ChatMessage message = ChatMessage.of(room, sender, event.content(), event.imageUrl());
+
             chatMessageRepository.save(message);
 
             Long otherUserId = room.getOtherUser(sender.getId()).getId();
@@ -47,15 +41,12 @@ public class ChatKafkaConsumer {
             boolean isOtherUserPresent = chatSessionManager.isUserInRoom(room.getId(), otherUserId);
 
             // 2. 채팅방 갱신
-            String displayMessage = (event.getContent() == null || event.getContent().isEmpty()) && event.getImageUrl() != null
-                    ? "(사진)" : event.getContent();
-            room.updateLastMessage(displayMessage, event.getTimestamp(), sender.getId(), isOtherUserPresent);
+            String displayMessage = (event.content() == null || event.content().isEmpty()) && event.imageUrl() != null
+                    ? "(사진)" : event.content();
+            room.updateLastMessage(displayMessage, event.timestamp(), sender.getId(), isOtherUserPresent);
 
             log.info("채팅 비동기 DB 저장 성공: 방 ID {}", room.getId());
-//            } else {
-//                log.warn("채팅 비동기 저장 실패 - 방 또는 유저를 찾을 수 없음. ChatRoomId: {}, SenderId: {}",
-//                        event.getChatRoomId(), event.getSenderId());
-//            }
+
         } catch (Exception e) {
             log.error("채팅 메시지 비동기 저장 중 에러 발생", e);
         }

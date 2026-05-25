@@ -1,22 +1,30 @@
 package com.notgae.findsomething.chat.dtos;
 
-import lombok.AllArgsConstructor;
+import com.notgae.findsomething.chat.entity.ChatRoom;
 import lombok.Builder;
-import lombok.Getter;
-import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
 
-@Getter
 @Builder
-//@NoArgsConstructor(access = lombok.AccessLevel.PROTECTED)
-@AllArgsConstructor
-public class ChatRoomResponse {
-    private String id;
-    private String markerName;
-    private String markerImage;
-    private String otherUserName;
-    private String lastMessage;
-    private LocalDateTime lastMessageTime;
-    private Long unreadCount;
+public record ChatRoomResponse(
+        String id,
+        String markerName,
+        String markerImage,
+        String otherUserName,
+        String lastMessage,
+        LocalDateTime lastMessageTime,
+        int unreadCount
+) {
+    public static ChatRoomResponse of(ChatRoom room, Long userId) {
+
+        return ChatRoomResponse.builder()
+                .id(room.getId())
+                .markerName(room.getMarkerName())
+                .markerImage(room.getMarkerFirstImage())
+                .otherUserName(room.getOtherUser(userId).getDisplayName())
+                .lastMessage(room.getLastMessage())
+                .lastMessageTime(room.getLastMessageTime())
+                .unreadCount(room.getUnreadCount(room.getOwner().getId()))
+                .build();
+    }
 }

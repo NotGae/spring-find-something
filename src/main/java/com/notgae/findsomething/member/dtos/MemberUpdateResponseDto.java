@@ -1,21 +1,22 @@
 package com.notgae.findsomething.member.dtos;
 
-import lombok.AllArgsConstructor;
+import com.notgae.findsomething.member.Member;
 import lombok.Builder;
-import lombok.Getter;
 
-//Response:
-//        {
-//        "id": "user_id",
-//        "name": "변경된 닉네임",
-//        "profileImage": "https://cdn.example.com/new_profile.jpg"
-//        }
-@Getter
 @Builder
-@AllArgsConstructor
-public class MemberUpdateResponseDto {
-    private Long id;
-    private String displayName;
-    private String profileImage;
-    private String token;
+public record MemberUpdateResponseDto(
+        Long id,
+        String displayName,
+        String profileImage,
+        String token
+) {
+    public static MemberUpdateResponseDto of(Member member, String newToken) {
+        return MemberUpdateResponseDto.builder()
+                .id(member.getId())
+                .displayName(member.getDisplayName())
+                .profileImage(member.getPicture())
+                .token(newToken)
+                .build();
+    }
+
 }

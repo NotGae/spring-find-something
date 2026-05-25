@@ -86,7 +86,7 @@ public class PoliceItemSyncScheduler {
                 for (PoliceItemDto dto : items) {
 
                     // 1. 경찰청 API가 준 'depPlace(보관장소)' 텍스트를 기반으로 우리 DB 마커의 ID를 찾아냅니다!
-                    Long stationId = findStationIdByDepPlace(dto.getDepPlace(), allStations);
+                    Long stationId = findStationIdByDepPlace(dto.depPlace(), allStations);
 
                     // 매칭되는 파출소가 우리 DB에 없다면 이 분실물은 스킵합니다.
                     if (stationId == null) {
@@ -94,10 +94,10 @@ public class PoliceItemSyncScheduler {
                     }
 
                     // 2. 매칭 성공! Kafka로 전송
-                    PoliceItemKafkaDto kafkaDto = toKafkaDto(dto, stationId);
+                    PoliceItemKafkaDto kafkaDto = PoliceItemKafkaDto.of(dto, stationId);
                     kafkaTemplate.send("police-data-topic", kafkaDto)
                             .whenComplete((res, ex) -> {
-                                if (ex != null) log.error("Kafka 전송 실패: {}", dto.getAtcId());
+                                if (ex != null) log.error("Kafka 전송 실패: {}", dto.atcId());
                             });
 
                     totalProcessed++;
@@ -139,18 +139,5 @@ public class PoliceItemSyncScheduler {
         }
 
         return null; // 끝까지 매칭되지 않으면 null 반환
-    }
-
-    private PoliceItemKafkaDto toKafkaDto(PoliceItemDto dto, Long policeStationId) {
-        return PoliceItemKafkaDto.builder()
-                .atcId(dto.getAtcId())
-                .prdtNm(dto.getPrdtNm())
-                .fdSbjt(dto.getFdSbjt())
-                .categoryName(dto.getCategoryName())
-                .fdFilePathImg(dto.getFdFilePathImg())
-                .fdYmd(dto.getFdYmd())
-                .clrNm(dto.getClrNm())
-                .policeStationId(policeStationId)
-                .build();
     }
 }

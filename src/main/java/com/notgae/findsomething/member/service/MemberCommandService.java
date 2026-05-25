@@ -34,9 +34,9 @@ public class MemberCommandService {
     private final S3TempImageService s3TempImageService;
 
     public void saveMember(RegisterForm form) {
-        String email = form.getEmail();
-        String name = form.getName();
-        String password = form.getPassword();
+        String email = form.email();
+        String name = form.name();
+        String password = form.password();
 
         if(memberRepository.existsByEmail(email)) {
             throw new DuplicateMemberException("이메일", email);
@@ -46,12 +46,8 @@ public class MemberCommandService {
         }
 
         String hashedPassword = passwordEncoder.encode(password);
-        Member member = Member.builder()
-                .email(email)
-                .displayName(name)
-                .password(hashedPassword)
-                .role(Role.ROLE_USER)
-                .build();
+
+        Member member = Member.of(email, name, hashedPassword, Role.ROLE_USER);
 
         memberRepository.save(member);
     }
@@ -67,8 +63,8 @@ public class MemberCommandService {
         Member member = memberRepository.findById(memberId)
                 .orElseThrow(() -> new IllegalArgumentException("잘못된 유저값입니다."));
 
-        if (passwordEncoder.matches(dto.getCurrentPassword(), member.getPassword())) {
-            member.updatePassword(passwordEncoder.encode(dto.getNewPassword()));
+        if (passwordEncoder.matches(dto.currentPassword(), member.getPassword())) {
+            member.updatePassword(passwordEncoder.encode(dto.newPassword()));
         } else {
             throw new IllegalArgumentException("잘못된 비밀번호입니다.");
         }
@@ -85,16 +81,16 @@ public class MemberCommandService {
                 .orElseThrow(() -> new ResourceNotFoundException("회원을 찾을 수 없습니다."));
 
         // 닉네임 변경 처리
-        if (dto.getDisplayName() != null && !dto.getDisplayName().isBlank()
-                && !dto.getDisplayName().equals(member.getDisplayName())) {
-            if (memberRepository.existsByDisplayName(dto.getDisplayName())) {
-                throw new DuplicateMemberException("닉네임", dto.getDisplayName());
+        if (dto.displayName() != null && !dto.displayName().isBlank()
+                && !dto.displayName().equals(member.getDisplayName())) {
+            if (memberRepository.existsByDisplayName(dto.displayName())) {
+                throw new DuplicateMemberException("닉네임", dto.displayName());
             }
-            member.updateDisplayName(dto.getDisplayName());
+            member.updateDisplayName(dto.displayName());
         }
 
         // 프로필 이미지 변경 처리
-        if (dto.getProfileImage() != null && !dto.getProfileImage().isBlank()) {
+        if (dto.profileImage() != null && !dto.profileImage().isBlank()) {
             String oldPicture = member.getPicture();
 
             // 기존 이미지가 존재하고, S3 URL(aws.s3.product-url-prefix가 포함된 경우)이라면 삭제
@@ -107,21 +103,12 @@ public class MemberCommandService {
                 }
             }
 
-            member.updatePicture(dto.getProfileImage());
-            s3TempImageService.markAsSaved(List.of(dto.getProfileImage()));
+            member.updatePicture(dto.profileImage());
+            s3TempImageService.markAsSaved(List.of(dto.profileImage()));
         }
 
         // 토큰 재발급 로직
-        MemberDetails updatedUserDetails = MemberDetails.builder()
-                .id(member.getId())
-                .email(member.getEmail())
-                .displayName(member.getDisplayName())
-                .provider(member.getProvider())
-                .picture(member.getPicture())
-                .password("")
-                .role(member.getRole().name())
-                .enabled(member.isEnabled())
-                .build();
+        MemberDetails updatedUserDetails = MemberDetails.from(member);
 
         Authentication newAuth = new UsernamePasswordAuthenticationToken(
                 updatedUserDetails, "",
@@ -129,11 +116,6 @@ public class MemberCommandService {
         );
         String newToken = jwtProvider.createAccessToken(newAuth);
 
-        return MemberUpdateResponseDto.builder()
-                .id(memberId)
-                .displayName(member.getDisplayName())
-                .profileImage(member.getPicture())
-                .token(newToken)
-                .build();
+        return MemberUpdateResponseDto.of(member, newToken);
     }
 }

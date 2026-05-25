@@ -12,7 +12,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      # 2. SCP를 이용해 EC2로 설정 파일들과 .env 파일을 복사합니다.
+      # 2. SCP를 이용해 EC2로 설정 파일들을 복사합니다.
       - name: Copy files to EC2
         uses: appleboy/scp-action@v0.1.7
         with:

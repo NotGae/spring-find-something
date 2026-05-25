@@ -34,7 +34,7 @@ public class ChatCommandService {
     private final KafkaTemplate<String, Object> kafkaTemplate;
 
     public String createChatRoom(ChatRoomRequest request, Long currentUserId) {
-        var markerEntity = markerRepository.findById(request.getMarkerId())
+        var markerEntity = markerRepository.findById(request.markerId())
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 분실물입니다."));
 
         if (!(markerEntity instanceof UserMarker targetMarker)) {
@@ -42,14 +42,14 @@ public class ChatCommandService {
         }
 
         // 아래 로직은 기존과 동일하게 유지!
-        if (!targetMarker.isOwner(request.getUserId())) {
+        if (!targetMarker.isOwner(request.userId())) {
             throw new IllegalArgumentException("잘못된 요청입니다. (물건 주인 정보가 일치하지 않습니다.)");
         }
         if (targetMarker.isOwner(currentUserId)) {
             throw new IllegalArgumentException("자신이 등록한 물건에는 채팅할 수 없습니다.");
         }
 
-        Optional<ChatRoom> existingRoom = chatRoomRepository.findByMarkerIdAndInquirerId(request.getMarkerId(), currentUserId);
+        Optional<ChatRoom> existingRoom = chatRoomRepository.findByMarkerIdAndInquirerId(request.markerId(), currentUserId);
         if (existingRoom.isPresent()) {
             return existingRoom.get().getId();
         }
@@ -57,49 +57,28 @@ public class ChatCommandService {
         Member ownerMember = targetMarker.getUser();
         Member inquirerMember = memberRepository.getReferenceById(currentUserId);
 
-        ChatRoom newRoom = ChatRoom.builder()
-                .marker(targetMarker)
-                .owner(ownerMember)
-                .inquirer(inquirerMember)
-                .build();
+        ChatRoom newRoom = ChatRoom.of(targetMarker, ownerMember, inquirerMember);
 
         return chatRoomRepository.save(newRoom).getId();
     }
 
     public ChatMessageResponse sendMessage(Long senderId, String senderDisplayName, ChatMessageRequest request) {
-        String chatRoomId = request.getChatRoomId();
+        String chatRoomId = request.chatRoomId();
         Member sender = memberRepository.getReferenceById(senderId);
 
-        String content = request.getContent();
-        String imageUrl = request.getImageUrl();
+        String content = request.content();
+        String imageUrl = request.imageUrl();
         LocalDateTime now = LocalDateTime.now();
 
         String tempMessageId = UUID.randomUUID().toString();
 
-        ChatMessageEventDto eventDto = ChatMessageEventDto.builder()
-                .chatRoomId(chatRoomId)
-                .senderId(senderId)
-                .content(content)
-                .imageUrl(imageUrl)
-                .timestamp(now)
-                .tempMessageId(tempMessageId)
-                .build();
+        ChatMessageEventDto eventDto = ChatMessageEventDto.of(chatRoomId, senderId, content, imageUrl, now, tempMessageId);
 
         kafkaTemplate.send("chat-message-topic", chatRoomId, eventDto);
-        ChatDetailResponse.MessageResponse wsMessage = ChatDetailResponse.MessageResponse.builder()
-                .id(tempMessageId)
-                .senderId(sender.getId())
-                .senderName(senderDisplayName)
-                .content(content)
-                .imageUrl(imageUrl)
-                .timestamp(now)
-                .build();
+        ChatDetailResponse.MessageResponse wsMessage = ChatDetailResponse.MessageResponse.of(tempMessageId, senderId, senderDisplayName, content, imageUrl, now);
 
         messagingTemplate.convertAndSend("/sub/chats/" + chatRoomId, wsMessage);
 
-        return ChatMessageResponse.builder()
-                .messageId(tempMessageId)
-                .timestamp(now)
-                .build();
+        return ChatMessageResponse.of(tempMessageId, now);
     }
 }

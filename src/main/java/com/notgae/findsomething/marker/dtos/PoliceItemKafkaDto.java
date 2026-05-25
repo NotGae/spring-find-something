@@ -1,18 +1,30 @@
 package com.notgae.findsomething.marker.dtos;
 
-import lombok.*;
+import com.notgae.findsomething.external.policeExternal.dtos.PoliceItemDto;
+import lombok.Builder;
 
-@Getter
 @Builder
-@NoArgsConstructor(access = AccessLevel.PROTECTED)
-@AllArgsConstructor(access = AccessLevel.PRIVATE)
-public class PoliceItemKafkaDto {
-    private String atcId;
-    private String prdtNm;
-    private String fdSbjt;
-    private String categoryName;
-    private String fdFilePathImg;
-    private String fdYmd;
-    private String clrNm;
-    private Long policeStationId;
+public record PoliceItemKafkaDto(
+        String atcId,
+        String prdtNm,
+        String fdSbjt,
+        String categoryName,
+        String fdFilePathImg,
+        String fdYmd,
+        String clrNm,
+        Long policeStationId
+) {
+
+    public static PoliceItemKafkaDto of(PoliceItemDto dto, Long policeStationId) {
+        return PoliceItemKafkaDto.builder()
+                .atcId(dto.atcId())
+                .prdtNm(dto.prdtNm())
+                .fdSbjt(dto.fdSbjt())
+                .categoryName(dto.categoryName())
+                .fdFilePathImg(dto.fdFilePathImg())
+                .fdYmd(dto.fdYmd())
+                .clrNm(dto.clrNm())
+                .policeStationId(policeStationId)
+                .build();
+    }
 }

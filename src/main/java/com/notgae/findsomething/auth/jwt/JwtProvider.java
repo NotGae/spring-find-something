@@ -61,11 +61,11 @@ public class JwtProvider {
         Date validity = new Date(now + this.accessTokenValidityTime);
 
         return Jwts.builder()
-                .subject(memberDetails.getUsername()) // username
+                .subject(memberDetails.getUsername())
                 .claim("auth", authorities)
-                .claim("id", memberDetails.getId())                   // ✅ 컨트롤러에서 auth.getId()를 쓰기 위해 필수!
-                .claim("email", memberDetails.getEmail())             // ✅ 추가 정보
-                .claim("displayName", memberDetails.getDisplayName()) // ✅ 추가 정보
+                .claim("id", memberDetails.getId())
+                .claim("email", memberDetails.getEmail())
+                .claim("displayName", memberDetails.getDisplayName())
                 .claim("provider", memberDetails.getProvider())
                 .claim("picture", memberDetails.getPicture())
                 .expiration(validity)

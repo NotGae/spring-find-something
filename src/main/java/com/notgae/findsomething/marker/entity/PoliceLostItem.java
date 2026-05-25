@@ -1,7 +1,8 @@
 package com.notgae.findsomething.marker.entity;
 
+import com.notgae.findsomething.external.policeExternal.dtos.PoliceItemDto;
+import com.notgae.findsomething.marker.dtos.PoliceItemKafkaDto;
 import jakarta.persistence.*;
-import jakarta.xml.bind.annotation.XmlElement;
 import lombok.*;
 import org.springframework.data.domain.Persistable;
 
@@ -33,6 +34,32 @@ public class PoliceLostItem  implements Persistable<String> {
     @Builder.Default
     @Transient // DB 컬럼으로 만들지 않음
     private boolean isNew = true; // 처음 객체가 생성될 때는 무조건 '새로운 객체'로 취급
+
+    public static PoliceLostItem of(PoliceItemDto dto, PoliceStationMarker station) {
+        return PoliceLostItem.builder()
+                .atcId(dto.atcId())
+                .prdtNm(dto.prdtNm())
+                .fdSbjt(dto.fdSbjt())
+                .categoryName(dto.categoryName())
+                .fdFilePathImg(dto.fdFilePathImg())
+                .fdYmd(dto.fdYmd())
+                .clrNm(dto.clrNm())
+                .policeStation(station)
+                .build();
+    }
+
+    public static PoliceLostItem of(PoliceItemKafkaDto dto, PoliceStationMarker station) {
+        return PoliceLostItem.builder()
+                .atcId(dto.atcId())
+                .prdtNm(dto.prdtNm())
+                .fdSbjt(dto.fdSbjt())
+                .categoryName(dto.categoryName())
+                .fdFilePathImg(dto.fdFilePathImg())
+                .fdYmd(dto.fdYmd())
+                .clrNm(dto.clrNm())
+                .policeStation(station)
+                .build();
+    }
 
     @Override
     public String getId() {

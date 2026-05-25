@@ -35,14 +35,9 @@ public class ChatQueryService {
                 .orElseThrow(() -> new IllegalArgumentException("채팅방이 없습니다."));
 
         Member otherUser = room.getOtherUser(currentUserId);
+        String markerImage = room.getMarkerFirstImage();
 
-        String markerImage = room.getMarker().getFirstImage();
-
-        ChatDetailResponse.ChatInfo chatInfo = ChatDetailResponse.ChatInfo.builder()
-                .markerName(room.getMarker().getName())
-                .markerImage(markerImage)
-                .otherUserName(otherUser.getDisplayName())
-                .build();
+        ChatDetailResponse.ChatInfo chatInfo = ChatDetailResponse.ChatInfo.of(room.getMarkerName(), markerImage, otherUser.getDisplayName());
 
         List<ChatMessage> messageEntities = chatMessageRepository.findTop51ByChatRoomRawIdOrderByCreatedAtDesc(chatRoomId);
         boolean hasNext = messageEntities.size() > 50;
@@ -52,23 +47,12 @@ public class ChatQueryService {
         reverse(mutableMessages);
 
         List<ChatDetailResponse.MessageResponse> messageResponses = mutableMessages.stream()
-                .map(msg -> ChatDetailResponse.MessageResponse.builder()
-                        .id(msg.getId())
-                        .senderId(msg.getSender().getId())
-                        .senderName(msg.getSender().getDisplayName())
-                        .content(msg.getContent())
-                        .imageUrl(msg.getImageUrl())
-                        .timestamp(msg.getCreatedAt())
-                        .build())
+                .map(msg -> ChatDetailResponse.MessageResponse.from(msg))
                 .toList();
 
         room.resetUnreadCount(currentUserId);
 
-        return ChatDetailResponse.builder()
-                .chatInfo(chatInfo)
-                .messages(messageResponses)
-                .hasNext(hasNext)
-                .build();
+        return ChatDetailResponse.of(chatInfo, messageResponses, hasNext);
     }
 
     @Transactional
@@ -93,14 +77,7 @@ public class ChatQueryService {
 
         // 5. DTO 변환
         List<ChatDetailResponse.MessageResponse> messageResponses = mutableMessages.stream()
-                .map(msg -> ChatDetailResponse.MessageResponse.builder()
-                        .id(msg.getId())
-                        .senderId(msg.getSender().getId())
-                        .senderName(msg.getSender().getDisplayName())
-                        .content(msg.getContent())
-                        .imageUrl(msg.getImageUrl())
-                        .timestamp(msg.getCreatedAt())
-                        .build())
+                .map(msg -> ChatDetailResponse.MessageResponse.from(msg))
                 .toList();
 
         // 6. 최종 SliceResponse 객체로 감싸서 반환
@@ -112,21 +89,8 @@ public class ChatQueryService {
         log.info("[Query] chatRoomRepository.findMyChatRooms 호출 - userId: {}", userId);
         List<ChatRoom> chatRooms = chatRoomRepository.findChatRoomsByUserId(userId);
 
-        return chatRooms.stream().map(room -> {
-            String imageUrl = room.getMarker().getFirstImage();
-
-            String otherUserName = room.getOtherUser(userId).getDisplayName();
-            long unreadCount = room.getUnreadCount(userId);
-
-            return new ChatRoomResponse(
-                    room.getId(),
-                    room.getMarker().getName(),
-                    imageUrl,
-                    otherUserName,
-                    room.getLastMessage(),
-                    room.getLastMessageTime(),
-                    unreadCount
-            );
-        }).toList();
+        return chatRooms.stream().map(
+                room -> ChatRoomResponse.of(room, userId)
+        ).toList();
     }
 }

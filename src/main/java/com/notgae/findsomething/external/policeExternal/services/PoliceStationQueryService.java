@@ -1,7 +1,7 @@
 package com.notgae.findsomething.external.policeExternal.services;
 
-import com.notgae.findsomething.external.policeExternal.dtos.PoliceItemDto;
 import com.notgae.findsomething.external.policeExternal.PoliceApiClient;
+import com.notgae.findsomething.external.policeExternal.dtos.PoliceItemDto;
 import com.notgae.findsomething.marker.entity.PoliceStationMarker;
 import com.notgae.findsomething.marker.repository.PoliceStationMarkerRepository;
 import lombok.RequiredArgsConstructor;
@@ -9,7 +9,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Collections;
 import java.util.List;
 
 @Slf4j
@@ -19,32 +18,6 @@ import java.util.List;
 public class PoliceStationQueryService {
     private final PoliceStationMarkerRepository policeStationMarkerRepository;
     private final PoliceApiClient policeApiClient;
-
-//    public Page<PoliceStationResponse> searchStations(PoliceStationSearchRequest req) {
-//        Pageable pageable = PageRequest.of(req.getPage(), req.getSize());
-//
-//        // Native Query로 거리 계산 및 페이징 조회
-//        // (Repository에 searchStationsWithDistance 메서드가 구현되어 있어야 합니다)
-//        Page<PoliceStationWithDistance> resultPage = policeStationMarkerRepository.searchStationsWithDistance(
-//                req.getLatitude(),
-//                req.getLongitude(),
-//                req.getSafeRadius(),
-//                req.getKeyword(),
-//                pageable
-//        );
-//
-//        // DTO 변환
-//        return resultPage.map(dto -> PoliceStationResponse.builder()
-//                .id(dto.getId())
-//                .name(dto.getName())
-//                .type(dto.getType())
-//                .address(dto.getAddress())
-//                .tel(dto.getTel())
-//                .latitude(dto.getLatitude())
-//                .longitude(dto.getLongitude())
-//                .distance(dto.getDistance())
-//                .build());
-//    }
 
     public List<PoliceItemDto> getPoliceStationItems(Long stationId, int page, int size) {
         PoliceStationMarker station = policeStationMarkerRepository.findById(stationId)
