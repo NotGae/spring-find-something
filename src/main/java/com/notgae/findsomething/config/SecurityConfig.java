@@ -11,6 +11,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -40,6 +41,7 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http
+                .cors(Customizer.withDefaults())
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 // 1. CSRF, Form Login, HTTP Basic 인증 비활성화
                 .csrf(AbstractHttpConfigurer::disable)
@@ -66,7 +68,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/markers/categories").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/markers/police/*/items").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/markers/user/*").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/police-stations/*/sync").permitAll()
+                        .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/police-stations/*/sync").authenticated()
                         // 그 외 모든 요청은 반드시 인증(로그인)을 거쳐야 함
                         .anyRequest().authenticated()
                 )
@@ -85,7 +88,10 @@ public class SecurityConfig {
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
         configuration.setAllowedOrigins(Arrays.asList(
+                "http://localhost",
+                "http://localhost:80",
                 "http://localhost:3000",
+                "http://localhost:5173",
                 "https://findlostitem.xyz"
         ));
         configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));

@@ -168,9 +168,8 @@ export default function ChatPage() {
   }, [loadPastMessages, isInitialScrollDone, isLoading, hasMore, messages.length]);
 
   const connectWebSocket = () => {
-    const socketUrl = import.meta.env.VITE_API_BASE_URL
-      ? import.meta.env.VITE_API_BASE_URL.replace("http", "ws") + "/ws-stomp"
-      : "ws://localhost:8080/ws-stomp";
+    const apiBaseUrl = window.__ENV?.VITE_API_BASE_URL || "http://localhost:8080";
+    const socketUrl = apiBaseUrl.replace(/^http/, "ws") + "/ws-stomp";
 
     const client = new Client({
       brokerURL: socketUrl,

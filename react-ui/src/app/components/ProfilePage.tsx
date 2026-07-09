@@ -257,6 +257,21 @@ export default function ProfilePage() {
     }
   };
 
+  const handleForceAllSync = async () => {
+      if (!window.confirm("수동으로 전국 분실물 동기화를 시작하시겠습니까?\n(서버 백그라운드에서 실행됩니다)")) return;
+
+      setIsSyncing(true);
+      try {
+        const response = await api.post("/api/police-stations/admin/force-sync-all");
+        alert(response.data); // 백엔드에서 보낸 성공 메시지 출력
+      } catch (error: any) {
+        console.error("수동 동기화 실패:", error);
+        alert(error.response?.data?.message || "동기화 요청에 실패했습니다.");
+      } finally {
+        setIsSyncing(false);
+      }
+    };
+
   // ==========================================
 
   if (!user) return <div className="p-8 text-center">로딩 중...</div>;
@@ -440,6 +455,23 @@ export default function ProfilePage() {
                 </>
               ) : (
                 "전국 분실물 수동 동기화 실행"
+              )}
+            </button>
+            <p className="text-sm text-red-600 mb-4">
+              현재 기준 90일 이전 데이터를 즉시 백그라운드에서 실행합니다. 진행 완료 여부는 서버 로그에서 확인할 수 있습니다.
+            </p>
+            <button
+              onClick={handleForceAllSync}
+              disabled={isSyncing}
+              className="bg-red-600 text-white px-5 py-2.5 rounded-lg hover:bg-red-700 transition-colors disabled:bg-red-400 font-medium flex items-center gap-2"
+            >
+              {isSyncing ? (
+                <>
+                  <div className="animate-spin rounded-full h-4 w-4 border-2 border-white border-t-transparent"></div>
+                  동기화 요청 중...
+                </>
+              ) : (
+                "전국 분실물 과거 90일어치 동기화 실행"
               )}
             </button>
           </div>

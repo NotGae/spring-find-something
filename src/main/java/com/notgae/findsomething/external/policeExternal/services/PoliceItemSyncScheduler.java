@@ -56,6 +56,15 @@ public class PoliceItemSyncScheduler {
         executeBulkSync(3);
     }
 
+    @Async("policeExecutor")
+    public void scheduledSyncAllPoliceItems() {
+        policeDataCleanupService.cleanupOldData();
+
+        log.info("경찰청 분실물 데이터 동기화 시작");
+
+        executeBulkSync(90);
+    }
+
     private void executeBulkSync(int daysAgo) {
         LocalDate today = LocalDate.now(ZoneId.of("Asia/Seoul"));
         LocalDate startDate = today.minusDays(daysAgo);

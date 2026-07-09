@@ -41,4 +41,14 @@ public class PoliceStationSyncController {
 
         return ResponseEntity.ok("✅ [어드민] 수동 정기 동기화(청소 + 최근 3일치 수집)가 백그라운드에서 시작되었습니다. 서버 로그를 확인해주세요.");
     }
+
+    @PostMapping("/admin/force-sync-all")
+    @PreAuthorize("hasRole('ADMIN')") // 🌟 어드민 권한만 접근 가능하도록 설정
+    public ResponseEntity<String> forceScheduledSyncAll() {
+
+        // 동기화 처리가 길어질 수 있으므로 백그라운드 스레드에서 실행 (API 응답은 즉시 반환)
+        policeItemSyncScheduler.scheduledSyncAllPoliceItems();
+
+        return ResponseEntity.ok("✅ [어드민] 수동 정기 동기화(청소 + 전체데이터 수집)가 백그라운드에서 시작되었습니다. 서버 로그를 확인해주세요.");
+    }
 }

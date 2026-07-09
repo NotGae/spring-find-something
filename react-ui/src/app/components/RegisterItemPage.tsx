@@ -8,7 +8,7 @@ import axios from "axios"; // 🌟 S3 업로드용 (토큰 안 보냄)
 export default function RegisterItemPage() {
 
   useKakaoLoader({
-    appkey: import.meta.env.VITE_KAKAO_DEFAULT_JS_KEY,
+    appkey: window.__ENV?.VITE_KAKAO_DEFAULT_JS_KEY,
     libraries: ["clusterer", "services"],
   });
   const navigate = useNavigate();
