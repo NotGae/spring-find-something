@@ -119,7 +119,7 @@ jobs:
 #          key: ${{ secrets.EC2_SSH_KEY }}
 #          port: ${{ secrets.EC2_PORT }}
 #          # 🌟 [수정됨] source에 .env 파일을 추가합니다!
-#          source: "docker-compose.yml, nginx/nginx.conf"
+#          source: "docker-compose.prod.yml, nginx/nginx.prod.conf"
 #          target: "/home/${{ secrets.EC2_USER }}/findsomething"
 #
 #      # 3. EC2에 SSH로 접속하여 도커 명령어를 실행합니다.

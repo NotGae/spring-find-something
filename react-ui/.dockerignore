@@ -1,0 +1,17 @@
+node_modules
+dist
+
+.env
+.env.*
+
+.git
+.gitignore
+
+.idea
+.vscode
+*.iml
+
+*.log
+npm-debug.log
+pnpm-debug.log
+yarn-error.log

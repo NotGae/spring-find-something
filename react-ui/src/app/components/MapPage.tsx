@@ -38,7 +38,7 @@ const CATEGORIES = ["지갑", "핸드폰", "가방", "귀중품", "기타"];
 export default function MapPage() {
   // 카카오맵 스크립트 로더
   const [loading, error] = useKakaoLoader({
-    appkey: import.meta.env.VITE_KAKAO_DEFAULT_JS_KEY,
+    appkey: window.__ENV?.VITE_KAKAO_DEFAULT_JS_KEY,
     libraries: ["clusterer", "services"],
   });
 
