@@ -6,6 +6,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.web.authentication.SimpleUrlAuthenticationSuccessHandler;
@@ -23,6 +24,9 @@ public class OAuth2LoginSuccessHandler extends SimpleUrlAuthenticationSuccessHan
 
     private final JwtProvider jwtProvider;
     private final StringRedisTemplate redisTemplate;
+
+    @Value("${frontend.redirect-base-url:http://localhost:3000}")
+    private String frontendRedirectBaseUrl;
 
     @Override
     public void onAuthenticationSuccess(HttpServletRequest request, HttpServletResponse response, Authentication authentication) throws IOException, ServletException {
@@ -43,7 +47,7 @@ public class OAuth2LoginSuccessHandler extends SimpleUrlAuthenticationSuccessHan
         MemberDetails memberDetails = (MemberDetails) authentication.getPrincipal();
 
         // 4. 프론트엔드로 리다이렉트할 URL 조립 (프론트엔드 요구사항에 맞춰 파라미터명 변경 및 추가)
-        String targetUrl = UriComponentsBuilder.fromUriString("http://localhost:3000/oauth-success")
+        String targetUrl = UriComponentsBuilder.fromUriString(frontendRedirectBaseUrl.replaceAll("/$", "") + "/oauth-success")
                 .queryParam("token", accessToken) // accessToken -> token으로 통일
                 .queryParam("refreshToken", refreshToken)
                 .queryParam("id", memberDetails.getId())

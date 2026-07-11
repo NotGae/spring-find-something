@@ -8,6 +8,7 @@ import com.notgae.findsomething.member.Member;
 import jakarta.persistence.*;
 import lombok.*;
 import lombok.experimental.SuperBuilder;
+import org.hibernate.annotations.BatchSize;
 import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.SQLRestriction;
 import org.locationtech.jts.geom.Point;
@@ -59,7 +60,8 @@ public class UserMarker extends BaseMapEntity {
     @ElementCollection(fetch = FetchType.LAZY)
     @CollectionTable(name = "user_marker_images", joinColumns = @JoinColumn(name = "user_marker_id"))
     @Column(name = "image_url")
-    @Builder.Default // ✅ 빌더 사용 시 리스트 초기화 방어
+    @BatchSize(size = 100)
+    @Builder.Default
     private List<String> images = new ArrayList<>();
 
     public static UserMarker of(LostItemRequestDto request,

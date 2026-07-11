@@ -20,9 +20,10 @@ import java.time.LocalDateTime;
 public abstract class BaseTimeEntity {
 
     @CreatedDate // 3. 데이터 생성 시 자동으로 시간 저장
-    @Column(updatable = false) // 생성일은 수정 불가
+    @Column(name = "created_at", updatable = false) // 생성일은 수정 불가
     private LocalDateTime createdAt;
 
     @LastModifiedDate // 4. 데이터 수정 시 자동으로 시간 업데이트
+    @Column(name = "updated_at")
     private LocalDateTime updatedAt;
 }

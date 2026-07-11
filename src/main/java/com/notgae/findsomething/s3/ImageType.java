@@ -11,7 +11,10 @@ public enum ImageType {
 
     @JsonCreator
     public static ImageType from(String value) {
-        return switch (value.toUpperCase()) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException("이미지 타입이 비어있습니다.");
+        }
+        return switch (value.trim().toUpperCase()) {
             case "IMAGE", "ITEM_REGISTER_IMAGE", "REGISTER_IMAGE" -> ITEM_REGISTER_IMAGE;
             case "PROFILE_IMAGE" -> PROFILE_IMAGE;
             case "CHAT_IMAGE" -> CHAT_IMAGE;

@@ -25,17 +25,16 @@ public enum Category {
     }
 
     @JsonCreator
-    public static Category from(String description) {
-        // koreanName이 null이거나 비어있으면 null 반환 (또는 예외 처리)
-        if (description == null || description.isEmpty()) {
+    public static Category from(String value) {
+        if (value == null || value.isBlank()) {
             return null;
         }
 
-        // Enum의 모든 값을 순회하며 koreanName이 일치하는 것을 찾음
+        String normalized = value.trim();
         return Arrays.stream(Category.values())
-                .filter(category -> category.getDescription().equals(description))
+                .filter(category -> category.getDescription().equals(normalized)
+                        || category.name().equalsIgnoreCase(normalized))
                 .findFirst()
-                // 일치하는 것이 없으면 예외 발생
-                .orElseThrow(() -> new IllegalArgumentException("유효하지 않은 카테고리입니다: " + description));
+                .orElseThrow(() -> new IllegalArgumentException("유효하지 않은 카테고리입니다: " + value));
     }
 }

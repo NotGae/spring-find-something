@@ -26,8 +26,10 @@ interface MarkerData {
   name: string;
   type: "police" | "user";
   category?: string;
+  tel?: string;
+  lastSyncedAt?: string;
   items?: LostItem[];     // 경찰서 마커 클릭 시 채워질 리스트
-  itemInfo?: LostItem;    // 유저 마커의 단일 상세 정보
+  itemInfo?: LostItem;    // 사용자 마커 클릭 후 상세 API 응답
 }
 
 const CATEGORIES = ["지갑", "핸드폰", "가방", "귀중품", "기타"];
@@ -133,21 +135,33 @@ export default function MapPage() {
   // 마커 클릭 핸들러
   // ------------------------------------------
   const handleMarkerClick = async (marker: MarkerData) => {
-    if (fetchingMarkerId) return; // 로딩 중 중복 클릭 방지
+    if (fetchingMarkerId) return; // 상세 조회 중 중복 클릭 방지
 
-    if (marker.type === "police" && (!marker.items || marker.items.length === 0)) {
-      try {
-        setFetchingMarkerId(marker.id);
-        // (참고: API 호출 로직이 MarkerPopup 내부로 이동했으므로 여기서는 팝업만 엽니다)
-        setSelectedMarker(marker);
-      } catch (error) {
-        console.error("경찰서 분실물 목록을 불러오지 못했습니다.", error);
-        alert("데이터를 불러오는데 실패했습니다. 잠시 후 다시 시도해주세요.");
-      } finally {
-        setFetchingMarkerId(null);
-      }
-    } else {
+    // 경찰서 분실물 목록은 MarkerPopup 내부에서 페이징 조회한다.
+    if (marker.type === "police") {
       setSelectedMarker(marker);
+      return;
+    }
+
+    // 지도 목록 API에는 사용자 마커 상세정보가 포함되지 않으므로
+    // 마커 클릭 시 상세 API를 호출한 뒤 팝업을 연다.
+    try {
+      setFetchingMarkerId(marker.id);
+
+      const response = await api.get<LostItem>(
+        `/api/markers/user/${marker.id}`,
+        { timeout: 15000 }
+      );
+
+      setSelectedMarker({
+        ...marker,
+        itemInfo: response.data,
+      });
+    } catch (error) {
+      console.error("사용자 마커 상세정보를 불러오지 못했습니다.", error);
+      alert("상세정보를 불러오는데 실패했습니다. 잠시 후 다시 시도해주세요.");
+    } finally {
+      setFetchingMarkerId(null);
     }
   };
 
@@ -316,7 +330,7 @@ export default function MapPage() {
           <div className="bg-white px-6 py-4 rounded-xl shadow-2xl flex items-center gap-4">
             <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600"></div>
             <span className="text-gray-800 font-medium tracking-tight">
-              데이터를 불러오는 중입니다...
+              상세정보를 불러오는 중입니다...
             </span>
           </div>
         </div>

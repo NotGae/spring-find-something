@@ -13,7 +13,7 @@ public class HttpConfig {
     public RestClient restClient(RestClient.Builder builder) {
         // 타임아웃 설정을 위한 Factory 생성 (JDK 기본 HttpClient 사용)
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(Duration.ofSeconds(5_000));
+        factory.setConnectTimeout(Duration.ofSeconds(5));
         factory.setReadTimeout(Duration.ofSeconds(30_000));
 
         return builder

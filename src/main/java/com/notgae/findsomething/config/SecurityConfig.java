@@ -61,9 +61,15 @@ public class SecurityConfig {
                 )
                 // 4. 요청별 접근 권한 설정
                 .authorizeHttpRequests(auth -> auth
+                        // Swagger/OpenAPI 문서는 인증 없이 접근 허용
+                        .requestMatchers(
+                                "/swagger-ui/**",
+                                "/v3/api-docs/**",
+                                "/swagger-ui.html"
+                        ).permitAll()
                         // "/auth/**", "/login/**" 등 인증이 필요 없는 API 경로는 모두 허용
                         .requestMatchers("/api/auth/**", "/login/**", "/oauth2/**", "/").permitAll()
-                        .requestMatchers("/ws-stomp/**").permitAll()
+                        .requestMatchers("/ws-stomp", "/ws-stomp/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/markers").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/markers/categories").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/markers/police/*/items").permitAll()

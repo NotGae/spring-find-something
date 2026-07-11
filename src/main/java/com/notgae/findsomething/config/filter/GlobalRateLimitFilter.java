@@ -6,6 +6,7 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -16,6 +17,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 @Component
+@Profile("!load-test")
 public class GlobalRateLimitFilter extends OncePerRequestFilter {
 
     // IP별 버킷을 저장할 캐시맵
@@ -92,8 +94,29 @@ public class GlobalRateLimitFilter extends OncePerRequestFilter {
         response.getWriter().write(json);
     }
 
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        String uri = request.getRequestURI();
+
+        return request.getMethod().equalsIgnoreCase("OPTIONS")
+                || uri.startsWith("/swagger-ui/")
+                || uri.startsWith("/v3/api-docs/")
+                || uri.equals("/favicon.ico");
+    }
+
     private String getClientIP(HttpServletRequest request) {
-        // 해커가 임의로 조작할 수 있는 X-Forwarded-For 헤더를 코드 레벨에서 직접 신뢰하지 않습니다.
+        String xForwardedFor = request.getHeader("X-Forwarded-For");
+
+        if (xForwardedFor != null && !xForwardedFor.isBlank()) {
+            return xForwardedFor.split(",")[0].trim();
+        }
+
+        String xRealIp = request.getHeader("X-Real-IP");
+
+        if (xRealIp != null && !xRealIp.isBlank()) {
+            return xRealIp.trim();
+        }
+
         return request.getRemoteAddr();
     }
 }

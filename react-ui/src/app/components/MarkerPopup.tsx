@@ -41,8 +41,10 @@ export default function MarkerPopup({ marker, onClose }: MarkerPopupProps) {
   const currentUser = userString ? JSON.parse(userString) : null;
   const currentUserId = currentUser?.id;
 
+  const itemInfo = marker.itemInfo;
+
   // 2. 이 마커가 내 마커인지 판별
-  const isMyMarker = String(currentUserId) === String(marker.itemInfo?.userId || marker.userId);
+  const isMyMarker = String(currentUserId) === String(itemInfo?.userId || marker.userId);
 
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
 
@@ -215,12 +217,14 @@ export default function MarkerPopup({ marker, onClose }: MarkerPopupProps) {
   };
 
   const nextImage = () => {
-    const images = marker.itemInfo?.images || [];
+    const images = itemInfo?.images || [];
+    if (images.length === 0) return;
     setCurrentImageIndex((prev) => (prev + 1) % images.length);
   };
 
   const prevImage = () => {
-    const images = marker.itemInfo?.images || [];
+    const images = itemInfo?.images || [];
+    if (images.length === 0) return;
     setCurrentImageIndex((prev) => (prev - 1 + images.length) % images.length);
   };
 
@@ -351,17 +355,23 @@ export default function MarkerPopup({ marker, onClose }: MarkerPopupProps) {
             </div>
           ) : (
             // 유저 마커 - 상세 정보
-            marker.itemInfo && (
+            itemInfo && (
               <div className="p-4">
                 {/* 이미지 갤러리 */}
                 <div className="relative mb-4">
-                  <img
-                    src={marker.itemInfo.images[currentImageIndex]}
-                    alt={marker.itemInfo.name}
-                    className="w-full h-64 object-cover rounded-lg"
-                  />
+                  {itemInfo.images.length > 0 ? (
+                    <img
+                      src={itemInfo.images[currentImageIndex]}
+                      alt={itemInfo.name}
+                      className="w-full h-64 object-cover rounded-lg"
+                    />
+                  ) : (
+                    <div className="w-full h-64 bg-gray-100 border border-gray-200 rounded-lg flex items-center justify-center">
+                      <ImageOff className="w-12 h-12 text-gray-400" />
+                    </div>
+                  )}
 
-                  {marker.itemInfo.images.length > 1 && (
+                  {itemInfo.images.length > 1 && (
                     <>
                       <button
                         onClick={prevImage}
@@ -378,7 +388,7 @@ export default function MarkerPopup({ marker, onClose }: MarkerPopupProps) {
 
                       {/* 이미지 인디케이터 */}
                       <div className="absolute bottom-2 left-1/2 -translate-x-1/2 flex gap-1">
-                        {marker.itemInfo.images.map((_, index) => (
+                        {itemInfo.images.map((_, index) => (
                           <div
                             key={index}
                             className={`w-2 h-2 rounded-full transition-colors ${
@@ -396,36 +406,36 @@ export default function MarkerPopup({ marker, onClose }: MarkerPopupProps) {
                 {/* 상세 정보 */}
                 <div className="space-y-3">
                   <div>
-                    <h3 className="font-bold text-lg">{marker.itemInfo.name}</h3>
+                    <h3 className="font-bold text-lg">{itemInfo.name}</h3>
                     <span className="inline-block bg-blue-100 text-blue-700 px-2 py-1 rounded text-sm mt-1">
-                      {marker.itemInfo.category}
+                      {itemInfo.category}
                     </span>
                   </div>
 
                   <div>
                     <div className="text-sm text-gray-600 mb-1">설명</div>
-                    <p className="text-gray-800">{marker.itemInfo.description}</p>
+                    <p className="text-gray-800">{itemInfo.description}</p>
                   </div>
 
                   <div className="grid grid-cols-2 gap-3 text-sm">
                     <div>
                       <div className="text-gray-600 mb-1">분실 날짜</div>
-                      <div className="text-gray-800">{marker.itemInfo.lostDate}</div>
+                      <div className="text-gray-800">{itemInfo.lostDate}</div>
                     </div>
                     <div>
                       <div className="text-gray-600 mb-1">분실 장소</div>
-                      <div className="text-gray-800">{marker.itemInfo.location}</div>
+                      <div className="text-gray-800">{itemInfo.location}</div>
                     </div>
                   </div>
 
                   <div>
                     <div className="text-sm text-gray-600 mb-1">등록자</div>
-                    <div className="text-gray-800">{marker.itemInfo.displayName}</div>
+                    <div className="text-gray-800">{itemInfo.displayName}</div>
                   </div>
 
                   {!isMyMarker ? (
                     <button
-                      onClick={() => handleChatClick(marker.itemInfo!)}
+                      onClick={() => handleChatClick(itemInfo!)}
                       className="w-full bg-blue-600 text-white py-3 rounded-lg hover:bg-blue-700 transition-colors flex items-center justify-center gap-2"
                     >
                       <MessageSquare className="w-5 h-5" />

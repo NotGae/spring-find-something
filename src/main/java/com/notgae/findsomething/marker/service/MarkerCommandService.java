@@ -1,5 +1,6 @@
 package com.notgae.findsomething.marker.service;
 
+import com.notgae.findsomething.exceptions.PermissionDeniedException;
 import com.notgae.findsomething.marker.dtos.LostItemRequestDto;
 import com.notgae.findsomething.marker.dtos.LostItemResponseDto;
 import com.notgae.findsomething.marker.entity.UserMarker;
@@ -69,17 +70,19 @@ public class MarkerCommandService {
         UserMarker marker = userMarkerRepository.findById(markerId)
                 .orElseThrow(() -> new IllegalArgumentException("해당 마커를 찾을 수 없습니다."));
 
-        if(marker.isOwner(memberId)) {
-            if (marker.hasImages()) {
-                try {
-                    s3Service.deleteByUrls(marker.getImages());
-                    marker.clearImages();
-                } catch (Exception e) {
-                    log.warn("마커 이미지들 S3 삭제 실패 (MarkerId: {}): {}", markerId, e.getMessage());
-                }
-            }
-            marker.markAsDeleted();
+        if (!marker.isOwner(memberId)) {
+            throw new PermissionDeniedException("마커를 삭제할 권한이 없습니다.");
         }
+
+        if (marker.hasImages()) {
+            try {
+                s3Service.deleteByUrls(marker.getImages());
+                marker.clearImages();
+            } catch (Exception e) {
+                log.warn("마커 이미지들 S3 삭제 실패 (MarkerId: {}): {}", markerId, e.getMessage());
+            }
+        }
+        marker.markAsDeleted();
     }
 
     @CacheEvict(value = "myMarkers", key = "#memberId")
@@ -87,8 +90,9 @@ public class MarkerCommandService {
         UserMarker marker = userMarkerRepository.findById(markerId)
                 .orElseThrow(() -> new IllegalArgumentException("해당 마커를 찾을 수 없습니다."));
 
-        if(marker.isOwner(memberId)) {
-            marker.changeStatus(status);
+        if (!marker.isOwner(memberId)) {
+            throw new PermissionDeniedException("마커 상태를 변경할 권한이 없습니다.");
         }
+        marker.changeStatus(status);
     }
 }

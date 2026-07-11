@@ -2,9 +2,7 @@ package com.notgae.findsomething.marker.service;
 
 import com.notgae.findsomething.baseEntity.BaseMapEntity;
 import com.notgae.findsomething.dtos.SliceResponse;
-import com.notgae.findsomething.marker.dtos.MarkerResponse;
-import com.notgae.findsomething.marker.dtos.MyMarkerResponse;
-import com.notgae.findsomething.marker.dtos.PoliceItemResponse;
+import com.notgae.findsomething.marker.dtos.*;
 import com.notgae.findsomething.marker.entity.PoliceLostItem;
 import com.notgae.findsomething.marker.entity.PoliceStationMarker;
 import com.notgae.findsomething.marker.entity.UserMarker;
@@ -13,10 +11,6 @@ import com.notgae.findsomething.marker.repository.PoliceLostItemRepository;
 import com.notgae.findsomething.marker.repository.PoliceStationMarkerRepository;
 import com.notgae.findsomething.marker.repository.UserMarkerRepository;
 import lombok.RequiredArgsConstructor;
-import org.locationtech.jts.geom.Coordinate;
-import org.locationtech.jts.geom.GeometryFactory;
-import org.locationtech.jts.geom.Polygon;
-import org.locationtech.jts.geom.PrecisionModel;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -30,7 +24,7 @@ import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true) // 🌟 읽기 전용 최적화
+@Transactional(readOnly = true)
 public class MarkerQueryService {
 
     private final MarkerRepository markerRepository;
@@ -38,22 +32,33 @@ public class MarkerQueryService {
     private final PoliceStationMarkerRepository policeStationMarkerRepository;
     private final PoliceLostItemRepository policeLostItemRepository;
 
-    public List<MarkerResponse> getMarkersWithinBounds(double swLat, double swLng, double neLat, double neLng) {
-        GeometryFactory geometryFactory = new GeometryFactory(new PrecisionModel(), 4326);
-        Coordinate[] coordinates = new Coordinate[]{
-                new Coordinate(swLng, swLat),
-                new Coordinate(neLng, swLat),
-                new Coordinate(neLng, neLat),
-                new Coordinate(swLng, neLat),
-                new Coordinate(swLng, swLat)
-        };
-        Polygon boundingBox = geometryFactory.createPolygon(coordinates);
+    public List<MarkerResponse> getMarkersWithinBounds(
+            double swLat,
+            double swLng,
+            double neLat,
+            double neLng
+    ) {
 
-        List<BaseMapEntity> markers = markerRepository.findMarkersWithinAreaWithDetails(boundingBox);
+        List<MarkerSummaryProjection> projections =
+                markerRepository.findMarkerSummariesWithinBounds(
+                        swLat,
+                        swLng,
+                        neLat,
+                        neLng
+                );
 
-        return markers.stream()
-                .map(MarkerResponse::fromEntity)
-                .collect(Collectors.toList());
+        List<MarkerResponse> responses = projections.stream()
+                .map(MarkerResponse::fromProjection)
+                .toList();
+        return responses;
+    }
+
+    @Cacheable(value = "UserMarkers", key = "#markerId")
+    public ItemInfoResponse getUserMarkerDetail(Long markerId) {
+        UserMarker marker = userMarkerRepository.findActiveMarkerDetail(markerId)
+                .orElseThrow(() -> new IllegalArgumentException("해당 사용자 마커를 찾을 수 없습니다."));
+
+        return ItemInfoResponse.fromEntity(marker);
     }
 
     @Cacheable(value = "policeItems", key = "#markerId + '-' + #page")

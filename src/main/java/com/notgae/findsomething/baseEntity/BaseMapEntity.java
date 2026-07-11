@@ -21,7 +21,7 @@ import org.locationtech.jts.geom.PrecisionModel;
         name = "base_map_entity",
         indexes = {
                 @Index(name = "idx_map_location", columnList = "location"),
-                @Index(name = "idx_map_created_at", columnList = "createdAt"),
+                @Index(name = "idx_map_created_at", columnList = "created_at"),
                 @Index(name = "idx_map_region", columnList = "sido, sigungu")
         }
 )

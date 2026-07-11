@@ -29,9 +29,11 @@ public class CacheConfig {
 
         Map<String, RedisCacheConfiguration> customConfigs = new HashMap<>();
         customConfigs.put("policeItems", config.entryTtl(Duration.ofDays(1)));
+        customConfigs.put("myMarkers", config.entryTtl(Duration.ofMinutes(30)));
 
         return RedisCacheManager.builder(connectionFactory)
                 .cacheDefaults(config)
+                .withInitialCacheConfigurations(customConfigs)
                 .build();
     }
 }

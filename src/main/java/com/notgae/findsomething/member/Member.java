@@ -43,7 +43,7 @@ public class Member {
     private Role role;
 
     @CreatedDate
-    @Column(nullable = false)
+    @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
 
     private boolean enabled = true;

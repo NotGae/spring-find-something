@@ -14,6 +14,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Date;
@@ -32,10 +33,23 @@ public class JwtProvider {
     public JwtProvider(@Value("${jwt.secret}") String secretKey,
                        @Value("${jwt.access-token-validity-in-milliseconds}") long accessTokenValidityTime,
                        @Value("${jwt.refresh-token-validity-in-milliseconds}") long refreshTokenValidityTime) {
-        byte[] keyBytes = Decoders.BASE64.decode(secretKey);
-        this.key = Keys.hmacShaKeyFor(keyBytes);
+        this.key = createSecretKey(secretKey);
         this.accessTokenValidityTime = accessTokenValidityTime;
         this.refreshTokenValidityTime = refreshTokenValidityTime;
+    }
+
+    private SecretKey createSecretKey(String secretKey) {
+        byte[] keyBytes;
+        try {
+            keyBytes = Decoders.BASE64.decode(secretKey);
+        } catch (IllegalArgumentException e) {
+            keyBytes = secretKey.getBytes(StandardCharsets.UTF_8);
+        }
+
+        if (keyBytes.length < 32) {
+            throw new IllegalArgumentException("JWT secret must be at least 32 bytes for HS256.");
+        }
+        return Keys.hmacShaKeyFor(keyBytes);
     }
 
     public String createRefreshToken(Authentication authentication) {
