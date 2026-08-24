@@ -8,6 +8,24 @@ const api = axios.create({
   baseURL: BASE_URL,
 });
 
+interface RefreshResponse {
+  token: string;
+  refreshToken: string;
+  user: unknown;
+}
+
+let refreshPromise: Promise<RefreshResponse> | null = null;
+
+const refreshTokens = async (): Promise<RefreshResponse> => {
+  const refreshToken = localStorage.getItem("refreshToken");
+  if (!refreshToken) throw new Error("리프레시 토큰 없음");
+
+  const response = await axios.post<RefreshResponse>(`${BASE_URL}/api/auth/refresh`, {
+    refreshToken,
+  });
+  return response.data;
+};
+
 api.interceptors.request.use(
   (config) => {
     const token = localStorage.getItem("token");
@@ -28,21 +46,15 @@ api.interceptors.response.use(
       originalRequest._retry = true;
 
       try {
-        const refreshToken = localStorage.getItem("refreshToken");
-        if (!refreshToken) throw new Error("리프레시 토큰 없음");
+        refreshPromise ??= refreshTokens();
+        const refreshed = await refreshPromise;
 
-        // 🌟 하드코딩된 주소 대신 BASE_URL 변수 사용
-        const refreshResponse = await axios.post(`${BASE_URL}/api/auth/refresh`, {
-          refreshToken: refreshToken,
-        });
-
-        // 백엔드 응답에 맞게 토큰 추출
-        const newToken = refreshResponse.data.token;
-        const newRefreshToken = refreshResponse.data.refreshToken;
+        const newToken = refreshed.token;
+        const newRefreshToken = refreshed.refreshToken;
 
         localStorage.setItem("token", newToken);
         localStorage.setItem("refreshToken", newRefreshToken);
-        localStorage.setItem("user", JSON.stringify(refreshResponse.data.user));
+        localStorage.setItem("user", JSON.stringify(refreshed.user));
 
         originalRequest.headers.Authorization = `Bearer ${newToken}`;
 
@@ -55,6 +67,8 @@ api.interceptors.response.use(
         localStorage.removeItem("user");
         window.location.href = "/login";
         return Promise.reject(refreshError);
+      } finally {
+        refreshPromise = null;
       }
     }
 

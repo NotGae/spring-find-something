@@ -1,17 +1,30 @@
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   redis:
-    image: redis:alpine
-    container_name: redis
+    image: redis:7.4-alpine
     restart: unless-stopped
+    command: redis-server --appendonly yes
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    logging: *default-logging
 
   kafka:
-    image: apache/kafka:latest
-    container_name: kafka
+    image: apache/kafka:3.9.0
     restart: unless-stopped
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
       KAFKA_LISTENERS: INTERNAL://0.0.0.0:29092,CONTROLLER://:9093
       KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:29092
       KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
@@ -21,34 +34,59 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
-      KAFKA_LOG_DIRS: /tmp/kraft-combined-logs
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:29092 --list >/dev/null 2>&1"]
+      interval: 15s
+      timeout: 30s
+      retries: 10
+      start_period: 30s
+    logging: *default-logging
 
   app:
-    image: ${DOCKER_USERNAME}/findsomething-backend:latest
-    container_name: find-something-spring-app
+    image: ${DOCKER_USERNAME}/findsomething-backend:${IMAGE_TAG:-latest}
     restart: unless-stopped
     depends_on:
-      - redis
-      - kafka
-    env_file:
-      - .env
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    env_file: [.env]
     environment:
-      - TZ=Asia/Seoul
-      - REDIS_HOST=redis
-      - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:29092
+      SPRING_PROFILES_ACTIVE: prod
+      TZ: Asia/Seoul
+      REDIS_HOST: redis
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      OAUTH2_REDIRECT_BASE_URL: https://findlostitem.xyz
+      FRONTEND_REDIRECT_BASE_URL: https://findlostitem.xyz
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8080/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    logging: *default-logging
 
   frontend:
-    image: ${DOCKER_USERNAME}/findsomething-frontend:latest
-    container_name: find-something-react-app
+    image: ${DOCKER_USERNAME}/findsomething-frontend:${IMAGE_TAG:-latest}
     restart: unless-stopped
     depends_on:
-      - app
+      app:
+        condition: service_healthy
     environment:
-      - VITE_API_BASE_URL=https://findlostitem.xyz
-      - VITE_KAKAO_DEFAULT_JS_KEY=${VITE_KAKAO_DEFAULT_JS_KEY}
+      VITE_API_BASE_URL: https://findlostitem.xyz
+      VITE_KAKAO_DEFAULT_JS_KEY: ${VITE_KAKAO_DEFAULT_JS_KEY}
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1:8080/"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    logging: *default-logging
+
   nginx:
-    image: nginx:alpine
-    container_name: nginx-gateway
+    image: nginx:1.27-alpine
     restart: unless-stopped
     ports:
       - "80:80"
@@ -57,5 +95,12 @@ services:
       - ./nginx/nginx.prod.conf:/etc/nginx/nginx.conf:ro
       - /etc/letsencrypt:/etc/letsencrypt:ro
     depends_on:
-      - frontend
-      - app
+      frontend:
+        condition: service_healthy
+      app:
+        condition: service_healthy
+    logging: *default-logging
+
+volumes:
+  redis-data:
+  kafka-data:

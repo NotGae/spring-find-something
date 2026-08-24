@@ -1,35 +1,11 @@
-.gradle
+.git/
+.github/
+.gradle/
 build/
 out/
-
 .idea/
+.vscode/
 *.iml
-*.vscode/
-
-react-ui/node_modules/
-react-ui/dist/
-
 *.log
 .env
-
-# Git
-.git
-.gitignore
-
-# Gradle (도커 빌드 시 호스트의 빌드 찌꺼기가 넘어가지 않게 방지)
-.gradle
-build/
-out/
-
-# IDE
-.idea/
-*.iml
-*.vscode/
-
-# React (프론트엔드 폴더가 같은 곳에 있다면)
-react-ui/node_modules/
-react-ui/dist/
-
-# 기타
-*.log
-.env
+react-ui/

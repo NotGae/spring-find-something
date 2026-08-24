@@ -79,7 +79,10 @@ describe("ChatPage 컴포넌트 테스트", () => {
 
     // API 호출 검증
     await waitFor(() => {
-      expect(mockedApi.get).toHaveBeenCalledWith(`/api/chats/${mockChatId}`);
+      expect(mockedApi.get).toHaveBeenCalledWith(
+        `/api/chats/${mockChatId}`,
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      );
     });
 
     expect(await screen.findByText("잃어버린 지갑")).toBeInTheDocument();
@@ -90,7 +93,7 @@ describe("ChatPage 컴포넌트 테스트", () => {
     expect(screen.getByText("안녕하세요, 지갑 보관중입니다.")).toBeInTheDocument();
   });
 
-  test("메시지를 입력하고 전송 버튼을 누르면 API가 호출되고 화면에 추가된다", async () => {
+  test("메시지를 전송하면 API가 호출되고 입력창이 초기화된다", async () => {
     render(
       <MemoryRouter initialEntries={[`/chats/${mockChatId}`]}>
         <Routes>
@@ -117,15 +120,16 @@ describe("ChatPage 컴포넌트 테스트", () => {
     // 3. API POST 호출 검증
     await waitFor(() => {
       expect(mockedApi.post).toHaveBeenCalledWith(
-        `/api/chats/${mockChatId}/messages`,
-        { content: "감사합니다! 지금 갈게요.", imageUrl: null }
+        "/api/chats/chat/messages",
+        {
+          chatRoomId: mockChatId,
+          content: "감사합니다! 지금 갈게요.",
+          imageUrl: null,
+        },
       );
     });
 
-    // 4. 화면에 내가 보낸 메시지가 즉시 추가되었는지 확인
-    expect(await screen.findByText("감사합니다! 지금 갈게요.")).toBeInTheDocument();
-
-    // 5. 입력창이 초기화되었는지 확인
+    // 메시지는 WebSocket 수신 시 목록에 추가되며, 전송 직후 입력창은 초기화됩니다.
     expect(input).toHaveValue("");
   });
 });
