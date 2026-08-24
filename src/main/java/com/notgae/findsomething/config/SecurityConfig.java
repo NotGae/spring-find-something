@@ -11,7 +11,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpMethod;
-import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -41,7 +40,6 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http
-                .cors(Customizer.withDefaults())
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 // 1. CSRF, Form Login, HTTP Basic 인증 비활성화
                 .csrf(AbstractHttpConfigurer::disable)
@@ -63,9 +61,10 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         // Swagger/OpenAPI 문서는 인증 없이 접근 허용
                         .requestMatchers(
-                                "/swagger-ui/**",
-                                "/v3/api-docs/**",
-                                "/swagger-ui.html"
+                                 "/swagger-ui/**",
+                                 "/v3/api-docs/**",
+                                 "/swagger-ui.html",
+                                 "/actuator/health"
                         ).permitAll()
                         // "/auth/**", "/login/**" 등 인증이 필요 없는 API 경로는 모두 허용
                         .requestMatchers("/api/auth/**", "/login/**", "/oauth2/**", "/").permitAll()
@@ -80,8 +79,6 @@ public class SecurityConfig {
                         .anyRequest().authenticated()
                 )
                 .oauth2Login(oauth2 -> oauth2
-                        // 프론트에서 소셜 로그인 버튼을 누를 때
-                        // <a href="http://localhost:8080/oauth2/authorization/google"> 과 같이 백엔드로 직접 요청을 보냅니다.
                         .userInfoEndpoint(userInfo -> userInfo.userService(customOAuth2UserService))
                         .successHandler(oAuth2LoginSuccessHandler)
                         .failureHandler(oAuth2LoginFailureHandler)

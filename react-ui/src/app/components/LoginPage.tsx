@@ -52,9 +52,9 @@ export default function LoginPage() {
 
   // 👇 [수정] OAuth2 로그인 연동
   const handleOAuthLogin = (provider: string) => {
-    // 백엔드의 소셜 로그인 API 주소로 페이지를 이동시킵니다.
-    // alert를 제거하여 바로 이동하도록 합니다.
-    window.location.href = `http://localhost:8080/api/auth/oauth/${provider}`;
+    const apiBaseUrl = window.__ENV?.VITE_API_BASE_URL || window.location.origin;
+    const oauthUrl = new URL(`/api/auth/oauth/${provider}`, apiBaseUrl);
+    window.location.assign(oauthUrl.toString());
   };
 
   return (

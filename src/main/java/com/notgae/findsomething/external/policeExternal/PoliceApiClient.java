@@ -14,7 +14,6 @@ import org.springframework.web.client.RestClient;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.util.Collections;
 import java.util.List;
 
 @Slf4j
@@ -46,16 +45,9 @@ public class PoliceApiClient {
                     "&numOfRows=" + numOfRows +
                     "&pageNo=" + pageNo;
 
-            String xmlResponse = restClient.get()
-                    .uri(URI.create(uriStr))
-                    .accept(MediaType.APPLICATION_XML)
-                    .retrieve()
-                    .body(String.class);
-
-            return parseXml(xmlResponse);
+            return fetchItems(URI.create(uriStr));
         } catch (Exception e) {
-            log.error("위치 기반 조회 실패 (address: {})", address, e);
-            return Collections.emptyList();
+            throw wrapException("위치 기반 조회 실패 (address: " + address + ")", e);
         }
     }
 
@@ -66,29 +58,45 @@ public class PoliceApiClient {
                     "&END_YMD=" + endYmd +
                     "&numOfRows=" + numOfRows +
                     "&pageNo=" + pageNo;
-
-            String xmlResponse = restClient.get()
-                    .uri(URI.create(uriStr))
-                    .accept(MediaType.APPLICATION_XML)
-                    .retrieve()
-                    .body(String.class);
-
-            return parseXml(xmlResponse);
+            return fetchItems(URI.create(uriStr));
         } catch (Exception e) {
-            log.error("기간 기반 전국 조회 실패 (기간: {} ~ {})", startYmd, endYmd, e);
-            return Collections.emptyList();
+            throw wrapException("기간 기반 전국 조회 실패 (기간: " + startYmd + " ~ " + endYmd + ")", e);
         }
+    }
+
+    private List<PoliceItemDto> fetchItems(URI uri) {
+        String xmlResponse = restClient.get()
+                .uri(uri)
+                .accept(MediaType.APPLICATION_XML)
+                .retrieve()
+                .body(String.class);
+
+        return parseXml(xmlResponse);
     }
 
     private List<PoliceItemDto> parseXml(String xml) {
         try {
             PoliceApiResponse response = XML_MAPPER.readValue(xml, PoliceApiResponse.class);
-            return (response != null && response.body() != null)
-                    ? response.body().getItems()
-                    : Collections.emptyList();
+            if (response == null || response.header() == null) {
+                throw new PoliceApiException("경찰청 API 응답 헤더가 없습니다.");
+            }
+            if (!"00".equals(response.header().resultCode())) {
+                throw new PoliceApiException(
+                        "경찰청 API 오류: " + response.header().resultCode() + " " + response.header().resultMsg());
+            }
+            if (response.body() == null) {
+                throw new PoliceApiException("경찰청 API 응답 본문이 없습니다.");
+            }
+            return response.body().getItems();
         } catch (Exception e) {
-            log.error("XML 파싱 오류", e);
-            return Collections.emptyList();
+            throw wrapException("경찰청 API XML 파싱 실패", e);
         }
+    }
+
+    private PoliceApiException wrapException(String message, Exception cause) {
+        if (cause instanceof PoliceApiException policeApiException) {
+            return policeApiException;
+        }
+        return new PoliceApiException(message, cause);
     }
 }

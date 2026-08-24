@@ -1,138 +1,91 @@
-name: CI/CD Pipeline
-
-env:
-  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+name: CI and Image Publish
 
 on:
   push:
-    branches: [ "main", "develop" ]
+    branches: [main, develop]
   pull_request:
-    branches: [ "main", "develop" ]
+    branches: [main, develop]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  # ---------------------------------------------
-  # 1. Spring Boot 백엔드 빌드 & Docker Hub 업로드
-  # ---------------------------------------------
-  backend-build:
+  backend-test:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Set up JDK 21
-        uses: actions/setup-java@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
         with:
-          java-version: '21'
-          distribution: 'temurin'
-          cache: 'gradle'
+          java-version: "17"
+          distribution: temurin
+          cache: gradle
+      - run: chmod +x gradlew
+      - name: Test backend
+        run: ./gradlew test --no-daemon
 
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
-
-      - name: Build with Gradle (테스트 스킵)
-        # 🌟 테스트 에러 때문에 배포가 막히지 않도록 -x test 추가
-        run: ./gradlew build -x test
-
-      - name: Login to Docker Hub
-        if: github.ref == 'refs/heads/main'
-        uses: docker/login-action@v3
-        with:
-          username: ${{ secrets.DOCKER_USERNAME }}
-          password: ${{ secrets.DOCKER_PASSWORD }}
-
-      - name: Build and Push Backend Image
-        if: github.ref == 'refs/heads/main'
-        run: |
-          docker build -t ${{ secrets.DOCKER_USERNAME }}/findsomething-backend:latest .
-          docker push ${{ secrets.DOCKER_USERNAME }}/findsomething-backend:latest
-
-  # ---------------------------------------------
-  # 2. React (Vite) 프론트엔드 빌드 & Docker Hub 업로드
-  # ---------------------------------------------
-  frontend-build:
+  frontend-test:
     runs-on: ubuntu-latest
-
     defaults:
       run:
-        working-directory: ./react-ui
-
+        working-directory: react-ui
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          node-version: '20'
-          cache: 'npm'
-          cache-dependency-path: './react-ui/package-lock.json'
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: react-ui/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run test -- --run
+      - run: npm run build
 
-      - name: Install dependencies
-        # 🌟 npm ci 에러 방지를 위해 npm install로 변경
-        run: npm install
-
-      - name: Create .env file for React
+  compose-validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Compose files
+        env:
+          DOCKER_USERNAME: example
+          VITE_KAKAO_DEFAULT_JS_KEY: example
         run: |
-          echo "VITE_KAKAO_DEFAULT_JS_KEY=${{ secrets.VITE_KAKAO_DEFAULT_JS_KEY }}" >> .env
-          echo "VITE_API_BASE_URL=https://findlostitem.xyz" >> .env
+          touch .env
+          docker compose -f docker-compose.local.yml config --quiet
+          docker compose -f docker-compose.prod.yml config --quiet
 
-      - name: Build Vite App
-        run: npm run build
-
-      - name: Login to Docker Hub
-        if: github.ref == 'refs/heads/main'
-        uses: docker/login-action@v3
+  publish-images:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [backend-test, frontend-test, compose-validate]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_PASSWORD }}
-
-      - name: Build and Push Frontend Image
-        if: github.ref == 'refs/heads/main'
-        run: |
-          docker build \
-            --build-arg VITE_KAKAO_DEFAULT_JS_KEY="${{ secrets.VITE_KAKAO_DEFAULT_JS_KEY }}" \
-            --build-arg VITE_API_BASE_URL="https://findlostitem.xyz" \
-            -t ${{ secrets.DOCKER_USERNAME }}/findsomething-frontend:latest .
-
-          docker push ${{ secrets.DOCKER_USERNAME }}/findsomething-frontend:latest
-
-  # ---------------------------------------------
-  # 3. 배포 (CD) 작업 - EC2에서 완성된 이미지 다운 및 실행
-  # ---------------------------------------------
-#  deploy:
-#    needs: [ backend-build, frontend-build ]
-#    if: github.ref == 'refs/heads/main'
-#    runs-on: ubuntu-latest
-#
-#    steps:
-#      - name: Checkout code
-#        uses: actions/checkout@v4
-#
-#      # 2. SCP를 이용해 EC2로 설정 파일들과 .env 파일을 복사합니다.
-#      - name: Copy files to EC2
-#        uses: appleboy/scp-action@v0.1.7
-#        with:
-#          host: ${{ secrets.EC2_HOST }}
-#          username: ${{ secrets.EC2_USER }}
-#          key: ${{ secrets.EC2_SSH_KEY }}
-#          port: ${{ secrets.EC2_PORT }}
-#          source: "docker-compose.prod.yml, nginx/nginx.prod.conf"
-#          target: "/home/${{ secrets.EC2_USER }}/findsomething"
-#
-#      # 3. EC2에 SSH로 접속하여 도커 명령어를 실행합니다.
-#      - name: Deploy to EC2
-#        uses: appleboy/ssh-action@v1.0.3
-#        with:
-#          host: ${{ secrets.EC2_HOST }}
-#          username: ${{ secrets.EC2_USER }}
-#          key: ${{ secrets.EC2_SSH_KEY }}
-#          port: ${{ secrets.EC2_PORT }}
-#          script: |
-#            cd /home/${{ secrets.EC2_USER }}/findsomething
-#
-#            docker compose pull
-#
-#            docker compose down
-#            docker compose up -d
+      - name: Build and push backend
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ secrets.DOCKER_USERNAME }}/findsomething-backend:${{ github.sha }}
+            ${{ secrets.DOCKER_USERNAME }}/findsomething-backend:latest
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+      - name: Build and push frontend
+        uses: docker/build-push-action@v6
+        with:
+          context: react-ui
+          push: true
+          tags: |
+            ${{ secrets.DOCKER_USERNAME }}/findsomething-frontend:${{ github.sha }}
+            ${{ secrets.DOCKER_USERNAME }}/findsomething-frontend:latest
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend

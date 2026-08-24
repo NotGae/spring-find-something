@@ -1,13 +1,18 @@
 services:
   redis:
-    image: redis:alpine
-    container_name: redis
+    image: redis:7.4-alpine
     ports:
       - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   kafka:
-    image: apache/kafka:latest
-    container_name: kafka
+    image: apache/kafka:3.9.0
     ports:
       - "9092:9092"
     environment:
@@ -23,40 +28,72 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
-      KAFKA_LOG_DIRS: /tmp/kraft-combined-logs
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:29092 --list >/dev/null 2>&1"]
+      interval: 15s
+      timeout: 30s
+      retries: 10
+      start_period: 30s
 
   app:
-    image: ${DOCKER_USERNAME}/findsomething-backend:latest
-    container_name: find-something-spring-app
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: ${DOCKER_USERNAME}/findsomething-backend:${IMAGE_TAG:-latest}
     ports:
       - "8080:8080"
     depends_on:
-      - redis
-      - kafka
-    env_file:
-      - .env
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    env_file: [.env]
     environment:
-      - SPRING_PROFILES_ACTIVE=load-test
-      - TZ=Asia/Seoul
-      - REDIS_HOST=redis
-      - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:29092
+      SPRING_PROFILES_ACTIVE: local
+      TZ: Asia/Seoul
+      REDIS_HOST: redis
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      OAUTH2_REDIRECT_BASE_URL: http://localhost
+      FRONTEND_REDIRECT_BASE_URL: http://localhost
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8080/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
 
   frontend:
-    image: ${DOCKER_USERNAME}/findsomething-frontend:latest
-    container_name: find-something-react-app
+    build:
+      context: ./react-ui
+      dockerfile: Dockerfile
+    image: ${DOCKER_USERNAME}/findsomething-frontend:${IMAGE_TAG:-latest}
     depends_on:
-      - app
+      app:
+        condition: service_healthy
     environment:
-      - VITE_API_BASE_URL=http://localhost
-      - VITE_KAKAO_DEFAULT_JS_KEY=${VITE_KAKAO_DEFAULT_JS_KEY}
+      VITE_API_BASE_URL: http://localhost
+      VITE_KAKAO_DEFAULT_JS_KEY: ${VITE_KAKAO_DEFAULT_JS_KEY}
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1:8080/"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
 
   nginx:
-    image: nginx:alpine
-    container_name: nginx-gateway
+    image: nginx:1.27-alpine
     ports:
       - "80:80"
     volumes:
       - ./nginx/nginx.local.conf:/etc/nginx/nginx.conf:ro
     depends_on:
-      - frontend
-      - app
+      frontend:
+        condition: service_healthy
+      app:
+        condition: service_healthy
+
+volumes:
+  redis-data:
+  kafka-data:

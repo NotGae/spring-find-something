@@ -1,5 +1,6 @@
 HELP.md
 .gradle
+.gradle-cache/
 build/
 !gradle/wrapper/gradle-wrapper.jar
 !**/src/main/**/build/
@@ -37,3 +38,8 @@ out/
 
 ### VS Code ###
 .vscode/
+
+### React / Node ###
+react-ui/node_modules/
+react-ui/dist/
+react-ui/.npm-cache/

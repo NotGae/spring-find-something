@@ -37,7 +37,7 @@ public class DataInitializer implements CommandLineRunner {
                     .build();
 
             memberRepository.save(admin);
-            log.info("✅ 관리자 계정이 생성되었습니다. (username: admin / PW: (보안됨))");
+            log.info("관리자 계정이 생성되었습니다. (email: {})", adminEmail);
         }
     }
 }

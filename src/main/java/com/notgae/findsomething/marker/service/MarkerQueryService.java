@@ -61,7 +61,7 @@ public class MarkerQueryService {
         return ItemInfoResponse.fromEntity(marker);
     }
 
-    @Cacheable(value = "policeItems", key = "#markerId + '-' + #page")
+    @Cacheable(value = "policeItems", key = "#markerId + '-' + #page + '-' + #size")
     public SliceResponse getPoliceItems(Long markerId, int page, int size) {
         BaseMapEntity entity = policeStationMarkerRepository.findById(markerId)
                 .orElseThrow(() -> new IllegalArgumentException("해당 마커를 찾을 수 없습니다."));

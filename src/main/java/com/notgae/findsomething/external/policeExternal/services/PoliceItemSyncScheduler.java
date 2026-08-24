@@ -1,6 +1,7 @@
 package com.notgae.findsomething.external.policeExternal.services;
 
 import com.notgae.findsomething.external.policeExternal.PoliceApiClient;
+import com.notgae.findsomething.external.policeExternal.PoliceApiException;
 import com.notgae.findsomething.external.policeExternal.dtos.PoliceItemDto;
 import com.notgae.findsomething.marker.dtos.PoliceItemKafkaDto;
 import com.notgae.findsomething.marker.entity.PoliceStationMarker;
@@ -9,6 +10,7 @@ import com.notgae.findsomething.marker.repository.PoliceStationMarkerRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.event.EventListener;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.scheduling.annotation.Async;
@@ -16,18 +18,18 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class PoliceItemSyncScheduler {
-    // 🌟 API 요청 파라미터에 쓸 날짜 형식 (yyyyMMdd)
-    private static final DateTimeFormatter API_DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyyMMdd");
+    private static final int MAX_API_ATTEMPTS = 3;
+    private static final long API_RETRY_DELAY_MILLIS = 1_000L;
 
     private final PoliceDataCleanupService policeDataCleanupService;
     private final PoliceStationMarkerRepository policeStationMarkerRepository;
@@ -35,44 +37,65 @@ public class PoliceItemSyncScheduler {
     private final PoliceApiClient policeApiClient; // 🌟 새로 만든 API 클라이언트를 직접 주입
     private final KafkaTemplate<String, Object> kafkaTemplate;
     private final ExecutorService policeExecutor;
+    private final AtomicBoolean syncInProgress = new AtomicBoolean(false);
+
+    @Value("${police.api.startup-sync-enabled:true}")
+    private boolean startupSyncEnabled;
 
     @EventListener(ApplicationReadyEvent.class)
     public void initPoliceDataOnStartup() {
-        if (policeLostItemRepository.count() == 0) {
-            log.info("초기 데이터 없음 → Full Sync 시작 (최근 30일치 전국 데이터 수집)");
-            // 🌟 초기 구동 시에는 최근 한 달(30일)치 데이터를 긁어옵니다.
-            CompletableFuture.runAsync(() -> executeBulkSync(30), policeExecutor);
+        if (!startupSyncEnabled) {
+            log.info("경찰청 분실물 시작 동기화가 비활성화되어 있습니다.");
+            return;
         }
+
+        long existingCount = policeLostItemRepository.count();
+        if (existingCount == 0) {
+            log.info("초기 데이터 없음 → Full Sync 시작 (최근 30일치 전국 데이터 수집)");
+        } else {
+            log.info("기존 데이터 {}건 확인 → 최근 30일 누락 데이터 재검증 시작", existingCount);
+        }
+        CompletableFuture.runAsync(() -> runSync(30, false), policeExecutor);
     }
 
     @Async("policeExecutor")
     @Scheduled(cron = "0 0 3 * * ?", zone = "Asia/Seoul") // 매일 새벽 3시
     public void scheduledSyncPoliceItems() {
-        // 1. 오래된 데이터 먼저 청소
-        policeDataCleanupService.cleanupOldData();
-
         log.info("정기 동기화 시작 (전국 기간 기반 조회)");
-        // 🌟 매일 새벽에는 혹시 모를 누락을 방지하기 위해 최근 3일 치 데이터만 가볍게 긁어옵니다.
-        executeBulkSync(3);
+        runSync(3, true);
     }
 
     @Async("policeExecutor")
     public void scheduledSyncAllPoliceItems() {
-        policeDataCleanupService.cleanupOldData();
-
         log.info("경찰청 분실물 데이터 동기화 시작");
+        runSync(PoliceItemRetentionPolicy.RETENTION_DAYS, true);
+    }
 
-        executeBulkSync(90);
+    private void runSync(int daysAgo, boolean cleanupBeforeSync) {
+        if (!syncInProgress.compareAndSet(false, true)) {
+            log.warn("이미 경찰청 분실물 동기화가 진행 중이므로 이번 요청을 건너뜁니다.");
+            return;
+        }
+
+        try {
+            if (cleanupBeforeSync) {
+                policeDataCleanupService.cleanupOldData();
+            }
+            executeBulkSync(daysAgo);
+        } catch (Exception e) {
+            log.error("경찰청 분실물 동기화 실패 (조회 기간: 최근 {}일)", daysAgo, e);
+        } finally {
+            syncInProgress.set(false);
+        }
     }
 
     private void executeBulkSync(int daysAgo) {
-        LocalDate today = LocalDate.now(ZoneId.of("Asia/Seoul"));
+        LocalDate today = PoliceItemRetentionPolicy.today();
         LocalDate startDate = today.minusDays(daysAgo);
 
-        // 🌟 1년 전 날짜 계산 로직 삭제됨 (oneYearAgo)
 
-        String startYmd = startDate.format(API_DATE_FORMATTER);
-        String endYmd = today.format(API_DATE_FORMATTER);
+        String startYmd = startDate.format(PoliceItemRetentionPolicy.API_DATE_FORMATTER);
+        String endYmd = today.format(PoliceItemRetentionPolicy.API_DATE_FORMATTER);
 
         log.info("전국 분실물 API 일괄 조회 기간: {} ~ {}", startYmd, endYmd);
 
@@ -80,51 +103,82 @@ public class PoliceItemSyncScheduler {
 
         int pageNo = 1;
         int numOfRows = 1000;
-        boolean hasNext = true;
-        int totalProcessed = 0;
+        int totalReceived = 0;
+        int totalMatched = 0;
+        int totalUnmatched = 0;
+        int totalPublished = 0;
 
-        while (hasNext) {
-            try {
-                List<PoliceItemDto> items = policeApiClient.fetchItemsByPeriod(startYmd, endYmd, pageNo, numOfRows);
+        while (true) {
+            List<PoliceItemDto> items = fetchPageWithRetry(startYmd, endYmd, pageNo, numOfRows);
 
-                if (items == null || items.isEmpty()) {
-                    hasNext = false;
-                    break;
-                }
-
-                for (PoliceItemDto dto : items) {
-
-                    // 1. 경찰청 API가 준 'depPlace(보관장소)' 텍스트를 기반으로 우리 DB 마커의 ID를 찾아냅니다!
-                    Long stationId = findStationIdByDepPlace(dto.depPlace(), allStations);
-
-                    // 매칭되는 파출소가 우리 DB에 없다면 이 분실물은 스킵합니다.
-                    if (stationId == null) {
-                        continue;
-                    }
-
-                    // 2. 매칭 성공! Kafka로 전송
-                    PoliceItemKafkaDto kafkaDto = PoliceItemKafkaDto.of(dto, stationId);
-                    kafkaTemplate.send("police-data-topic", kafkaDto)
-                            .whenComplete((res, ex) -> {
-                                if (ex != null) log.error("Kafka 전송 실패: {}", dto.atcId());
-                            });
-
-                    totalProcessed++;
-                }
-
-                if (items.size() < numOfRows) {
-                    hasNext = false;
-                } else {
-                    pageNo++;
-                }
-
-            } catch (Exception e) {
-                log.error("기간 기반 동기화 중 에러 발생 (page: {})", pageNo, e);
+            if (items.isEmpty()) {
+                log.info("경찰청 API 정상 응답: page={} 조회 결과 0건", pageNo);
                 break;
+            }
+
+            totalReceived += items.size();
+            int pageMatched = 0;
+            int pageUnmatched = 0;
+            List<CompletableFuture<?>> publishFutures = new ArrayList<>();
+
+            for (PoliceItemDto dto : items) {
+                Long stationId = findStationIdByDepPlace(dto.depPlace(), allStations);
+
+                if (stationId == null) {
+                    pageUnmatched++;
+                    continue;
+                }
+
+                PoliceItemKafkaDto kafkaDto = PoliceItemKafkaDto.of(dto, stationId);
+                publishFutures.add(kafkaTemplate.send("police-data-topic", dto.atcId(), kafkaDto));
+                pageMatched++;
+            }
+
+            CompletableFuture.allOf(publishFutures.toArray(CompletableFuture[]::new)).join();
+
+            totalMatched += pageMatched;
+            totalUnmatched += pageUnmatched;
+            totalPublished += publishFutures.size();
+
+            log.info("경찰청 동기화 페이지 처리: page={}, 수신={}, 매칭={}, 미매칭={}, Kafka발행={}",
+                    pageNo, items.size(), pageMatched, pageUnmatched, publishFutures.size());
+
+            if (items.size() < numOfRows) {
+                break;
+            }
+            pageNo++;
+        }
+
+        log.info("경찰청 일괄 조회 및 Kafka 발행 완료: 수신={}, 매칭={}, 미매칭={}, Kafka발행={}",
+                totalReceived, totalMatched, totalUnmatched, totalPublished);
+    }
+
+    private List<PoliceItemDto> fetchPageWithRetry(
+            String startYmd, String endYmd, int pageNo, int numOfRows) {
+        for (int attempt = 1; attempt <= MAX_API_ATTEMPTS; attempt++) {
+            try {
+                return policeApiClient.fetchItemsByPeriod(startYmd, endYmd, pageNo, numOfRows);
+            } catch (PoliceApiException e) {
+                if (attempt == MAX_API_ATTEMPTS) {
+                    throw e;
+                }
+
+                log.warn("경찰청 API 조회 실패. 재시도합니다: page={}, attempt={}/{}",
+                        pageNo, attempt, MAX_API_ATTEMPTS, e);
+                waitBeforeRetry(attempt);
             }
         }
 
-        log.info("✨ 일괄 동기화 완료! 총 {} 건의 신규 분실물 데이터를 Kafka로 전송했습니다.", totalProcessed);
+        throw new IllegalStateException("경찰청 API 재시도 흐름이 비정상적으로 종료되었습니다.");
+    }
+
+    private void waitBeforeRetry(int attempt) {
+        try {
+            Thread.sleep(API_RETRY_DELAY_MILLIS * attempt);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new PoliceApiException("경찰청 API 재시도 대기 중 인터럽트가 발생했습니다.", e);
+        }
     }
 
     /**
